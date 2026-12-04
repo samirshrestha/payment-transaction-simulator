@@ -39,13 +39,14 @@ Captured as ADRs in [`docs/adr`](./docs/adr):
 - [0005](./docs/adr/0005-terminal-host-transport.md) — Terminal↔Host transport: TCP socket, one-way TLS
 - [0006](./docs/adr/0006-pos-terminal-transport-security.md) — POS↔Terminal transport security: one-way TLS, Terminal as server
 - [0007](./docs/adr/0007-terminal-module-split.md) — Terminal splits into domain/data/ui/app Gradle modules
+- [0008](./docs/adr/0008-terminal-navigation-3.md) — Terminal UI uses Navigation 3, not Navigation Compose
 
 ## Tech stack
 
 | Module | Stack |
 |---|---|
 | Host Simulator | Pure Kotlin/JVM, TCP socket server, one-way TLS |
-| Terminal App | Android, Jetpack Compose, Coroutines/Flow, ViewModel/StateFlow, Hilt, Navigation Compose, Material 3 |
+| Terminal App | Android, Jetpack Compose, Coroutines/Flow, ViewModel/StateFlow, Hilt, Navigation 3, Material 3 |
 | POS Simulator | Thin Kotlin/JVM console/CLI client |
 
 Single multi-module Gradle build. Host and POS are each one module (`:host`, `:pos`); Terminal splits into four (`:terminal:domain`, `:terminal:data`, `:terminal:ui`, `:terminal:app`) — a literal, browsable Clean Architecture layering, not just a described principle.
