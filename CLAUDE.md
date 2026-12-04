@@ -26,7 +26,7 @@ POS-to-terminal protocol.
 
 \- Terminal App: Android, Jetpack Compose (not Compose Multiplatform) + Coroutines/Flow,
 
-&#x20; ViewModel/StateFlow, Hilt (DI), Navigation Compose, Material 3. Split into 4 Gradle modules
+&#x20; ViewModel/StateFlow, Hilt (DI), Navigation 3, Material 3. Split into 4 Gradle modules
 
 &#x20; (\`:terminal:domain\`, \`:terminal:data\`, \`:terminal:ui\`, \`:terminal:app\`) — Host and POS stay
 
