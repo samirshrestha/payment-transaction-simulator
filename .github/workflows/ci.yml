@@ -41,8 +41,10 @@ jobs:
       - uses: snyk/actions/setup@master
         if: ${{ env.SNYK_TOKEN != '' }}
       # Fails the job: only what ships, i.e. the runtime classpaths.
+      # The double layer of quotes is needed: the `snyk` wrapper from setup runs `eval` on its
+      # arguments, which would otherwise parse the parentheses and pipe as shell syntax.
       - name: Snyk test (shipped dependencies)
-        run: snyk test --all-projects --severity-threshold=high --configuration-matching='^(releaseRuntimeClasspath|runtimeClasspath)$'
+        run: snyk test --all-projects --severity-threshold=high "--configuration-matching='^(releaseRuntimeClasspath|runtimeClasspath)$'"
         if: ${{ env.SNYK_TOKEN != '' }}
       # Report only: everything, including build and test tooling such as the Android Gradle
       # plugin's lint, whose transitive dependencies this project doesn't control.
