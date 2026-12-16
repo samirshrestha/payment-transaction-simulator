@@ -1,5 +1,7 @@
 package terminal.domain
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,7 +48,7 @@ class TransactionEngine(
     private suspend fun runTransaction(amount: Long, type: TransactionType): CommandResult {
         // Nothing has been sent yet, so any failure here can safely end the transaction
         val pan = try {
-            readPan()
+            readPan().also { currentCoroutineContext().ensureActive() }
         } catch (e: Throwable) {
             _state.value = TerminalState.Cancelled
             throw e

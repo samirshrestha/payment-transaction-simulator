@@ -1,5 +1,6 @@
 package terminal.domain
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -330,5 +331,29 @@ class TransactionEngineTest {
 
             assertEquals(CommandResult.ACCEPTED, result, "amount $amount")
         }
+    }
+
+    @Test
+    fun `a card returned after cancellation is not sent to Host`() = runTest {
+        val cardReader = FakeCardReader().apply {
+            // A badly behaved reader: swallows the cancellation and hands back a card anyway
+            onRead = {
+                try {
+                    awaitCancellation()
+                } catch (_: CancellationException) {
+                    TEST_CARD
+                }
+            }
+        }
+        val hostClient = FakeHostClient()
+        val engine = TransactionEngine(cardReader, hostClient)
+        val transactionJob =
+            launch { engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION) }
+        runCurrent()
+
+        transactionJob.cancelAndJoin()
+
+        assertEquals(TerminalState.Cancelled, engine.state.value)
+        assertEquals(emptyList(), hostClient.requests)
     }
 }
