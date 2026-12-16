@@ -42,10 +42,19 @@ Idle → CardReading → CardPresented → Authorizing → Approved
     with the MTI repeat indicator flipped — see Retry & Idempotency below.
 ```
 
+A card that can't be read leaves the transaction open until someone decides:
+
+```
+CardReading → CardReadFailed → CardReading   (retry)
+                    ↓
+                Cancelled                    (cancel)
+```
+
 - **Idle**: no transaction in progress, waiting for a Transaction Origin — either the operator starting one on-device (standalone) or POS sending a request.
 - **CardReading**: shallow-EMV card flow in progress (application/AID selection, cryptogram stand-in being generated).
+- **CardReadFailed**: the card couldn't be read, or gave no usable PAN. The transaction is still open and keeps its amount and type: it can be retried (no retry limit) or cancelled. Nothing has been sent to Host.
 - **CardPresented**: PAN/expiry + cryptogram stand-in ready. Branches here: Financial under the Floor Limit goes offline (sends a Financial Advice, then straight to `Approved`); everything else proceeds to `Authorizing`.
-- **Cancelled**: aborted before `Authorizing` (or before the offline branch fires) — triggerable both by the Terminal operator (device-side UI) and by POS (a cancel message over the POS↔Terminal protocol). Not reachable once a request has been sent to Host — a transaction in flight cannot be cancelled, only reversed.
+- **Cancelled**: aborted before `Authorizing` (or before the offline branch fires) — triggerable both by the Terminal operator (device-side UI) and by POS (a cancel message over the POS↔Terminal protocol). Not reachable once a request has been sent to Host — a transaction in flight cannot be cancelled, only reversed. Also where a transaction ends if the card read is interrupted or fails unexpectedly, since nothing has left the terminal.
 - **Authorizing**: request sent to Host, awaiting response. Host Timeout (10s) applies here. Not entered at all for an offline-approved Financial.
 - **Approved** / **Declined**: terminal states reflecting Host's response (online) or an offline approval under the Floor Limit.
 - **ConnectionFailed**: the *initial* request to Host could not be sent at all (no network/socket refused) — distinct from a timeout, where the request *was* sent but no response came back. One-shot, no retry — the customer is standing there waiting, so Terminal fails fast rather than retrying.
@@ -54,6 +63,10 @@ Idle → CardReading → CardPresented → Authorizing → Approved
 - **ReversalFailed**: all Reversal retry attempts exhausted — Host unreachable throughout. Terminal state; may need manual/operator follow-up (out of scope to resolve automatically in v1).
 
 All of `Cancelled`, `ConnectionFailed`, `Approved`, `Declined`, `Reversed`, `ReversalFailed` are terminal — Terminal relays the result to POS and returns to `Idle` for the next transaction.
+
+**Returning to Idle** is an explicit reset (the operator's Done button, or an auto-dismiss timer) and only works from a terminal state. It never abandons an open transaction, including one in `CardReadFailed`.
+
+**One transaction at a time**: a new one is accepted only from `Idle`, otherwise the caller is told Terminal is busy. An amount outside 1 to 999,999,999,999 cents (the 12 digits of ISO 8583 field 4) is refused before the card is read.
 
 ## Retry & Idempotency (v1 scope)
 

@@ -53,7 +53,7 @@ Single multi-module Gradle build. Host and POS are each one module (`:host`, `:p
 
 ## Status
 
-Domain modeling and architecture planning complete (see ADRs above). Implementation is sequenced **Host → Terminal (standalone mode first, POS integration after) → POS Simulator**, per [`CLAUDE.md`](./CLAUDE.md). Build/run instructions will be added here as each module lands.
+The Host simulator is built. The Terminal has its module structure and the core of its transaction engine, with no UI or real Host connection yet. Implementation is sequenced **Host → Terminal (standalone mode first, POS integration after) → POS Simulator**, per [`CLAUDE.md`](./CLAUDE.md). Build/run instructions will be added here as each module lands.
 
 ### Running the Host simulator
 
@@ -91,6 +91,24 @@ DECLINED (INSUFFICIENT_FUNDS)
 ```
 
 Command shape: `TYPE PAN AMOUNT STAN [ADVICE] [REPEAT]` — `TYPE` is `AUTHORIZATION`, `FINANCIAL`, or `REVERSAL`; `AMOUNT` is in cents; the optional trailing flags send a Financial Advice and/or a repeated Reversal/Advice, in either order (see [`host/CONTEXT.md`](./host/CONTEXT.md) for what those mean). Type `quit` to exit. It calls `RequestCodec`/`ResponseCodec` directly, so it can't drift from the real wire format.
+
+### Building and testing the Terminal
+
+The full build (`./gradlew build`) includes Android modules, so it needs the Android SDK: set `ANDROID_HOME`, or `sdk.dir` in `local.properties`.
+
+The transaction engine is pure Kotlin and can be tested on its own, without a device:
+
+```bash
+./gradlew :terminal:domain:test
+```
+
+Its tests include [Lincheck](https://github.com/JetBrains/lincheck) model checks for races between operator commands.
+
+To install the app (currently an empty shell) on a running emulator or device:
+
+```bash
+./gradlew :terminal:app:installDebug
+```
 
 Work is tracked as [GitHub Issues](https://github.com/samirshrestha/payment-transaction-simulator/issues) and on the [Project board](https://github.com/users/samirshrestha/projects/1).
 
