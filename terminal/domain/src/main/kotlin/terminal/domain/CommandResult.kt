@@ -9,4 +9,7 @@ enum class CommandResult {
 
     /** The command doesn't apply in the current state, such as retry() when no card read failed. */
     NOT_APPLICABLE,
+
+    /** The amount is zero, negative, or longer than the 12 digits of ISO 8583 field 4. */
+    INVALID_AMOUNT,
 }

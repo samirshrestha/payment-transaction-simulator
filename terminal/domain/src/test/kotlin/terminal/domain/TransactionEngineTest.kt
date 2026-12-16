@@ -3,6 +3,8 @@ package terminal.domain
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -11,6 +13,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TransactionEngineTest {
@@ -130,19 +133,12 @@ class TransactionEngineTest {
         assertEquals(
             listOf(
                 HostRequest(
-                    TransactionType.AUTHORIZATION,
-                    stan = "000001",
-                    pan = pan,
-                    amount = 1_000
+                    TransactionType.AUTHORIZATION, stan = "000001", pan = pan, amount = 1_000
                 ),
                 HostRequest(
-                    TransactionType.FINANCIAL,
-                    stan = "000002",
-                    pan = pan,
-                    amount = 6_000
+                    TransactionType.FINANCIAL, stan = "000002", pan = pan, amount = 6_000
                 ),
-            ),
-            hostClient.requests
+            ), hostClient.requests
         )
     }
 
@@ -205,10 +201,7 @@ class TransactionEngineTest {
         assertEquals(TerminalState.Approved, engine.state.value)
         assertEquals(
             HostRequest(
-                TransactionType.FINANCIAL,
-                stan = "000001",
-                pan = "4111111111111111",
-                amount = 6_000
+                TransactionType.FINANCIAL, stan = "000001", pan = "4111111111111111", amount = 6_000
             ), hostClient.requests.single()
         )
     }
@@ -234,8 +227,7 @@ class TransactionEngineTest {
 
         assertEquals(
             TerminalState.CardReadFailed(
-                amount = 1_000,
-                type = TransactionType.AUTHORIZATION
+                amount = 1_000, type = TransactionType.AUTHORIZATION
             ), engine.state.value
         )
     }
@@ -263,5 +255,80 @@ class TransactionEngineTest {
 
         assertEquals(CommandResult.NOT_APPLICABLE, result)
         assertEquals(TerminalState.Idle, engine.state.value)
+    }
+
+    @Test
+    fun `cancelling the caller during the card read ends in Cancelled`() = runTest {
+        val cardReader = FakeCardReader().apply { onRead = { awaitCancellation() } }
+        val hostClient = FakeHostClient()
+        val engine = TransactionEngine(cardReader, hostClient)
+        val transactionJob = launch {
+            engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
+        }
+        runCurrent()
+
+        transactionJob.cancelAndJoin()
+
+        assertEquals(TerminalState.Cancelled, engine.state.value)
+        assertEquals(0, hostClient.requests.size)
+    }
+
+    @Test
+    fun `an unexpected reader error ends in Cancelled and still reaches the caller`() = runTest {
+        val cardReader = FakeCardReader().apply { onRead = { error("Reader hardware fault") } }
+        val engine = TransactionEngine(cardReader, FakeHostClient())
+
+        assertFailsWith<IllegalStateException> {
+            engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
+        }
+
+        assertEquals(TerminalState.Cancelled, engine.state.value)
+    }
+
+    @Test
+    fun `a card with a empty or garbled PAN ends in CardReadFailed`() = runTest {
+        for (badPan in listOf("", "FFFF", "f111A111")) {
+            val card = CardData(listOf(Tlv(EmvTag.PAN, badPan)))
+            val cardReader = FakeCardReader().apply { onRead = { card } }
+            val hostClient = FakeHostClient()
+            val engine = TransactionEngine(cardReader, hostClient)
+
+            engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
+
+            assertEquals(
+                TerminalState.CardReadFailed(
+                    amount = 1_000, type = TransactionType.AUTHORIZATION
+                ),
+                engine.state.value, "PAN '$badPan'",
+            )
+            assertEquals(0, hostClient.requests.size)
+
+        }
+    }
+
+    @Test
+    fun `an amount outside the allowed range is refused before the card is read`() = runTest {
+        for (badAmount in listOf(0L, -500L, 1_000_000_000_000L)) {
+            var cardReads = 0
+            val cardReader = FakeCardReader().apply { onRead = { cardReads++; TEST_CARD } }
+            val engine = TransactionEngine(cardReader, FakeHostClient())
+
+            val result = engine.start(amount = badAmount, type = TransactionType.AUTHORIZATION)
+
+            assertEquals(CommandResult.INVALID_AMOUNT, result, "amount $badAmount")
+            assertEquals(TerminalState.Idle, engine.state.value)
+            assertEquals(0, cardReads)
+        }
+    }
+
+    @Test
+    fun `the smallest and largest allowed amounts are accepted`() = runTest {
+        for (amount in listOf(1L, 999_999_999_999L)) {
+            val engine = TransactionEngine(FakeCardReader(), FakeHostClient())
+
+            val result = engine.start(amount = amount, type = TransactionType.AUTHORIZATION)
+
+            assertEquals(CommandResult.ACCEPTED, result, "amount $amount")
+        }
     }
 }

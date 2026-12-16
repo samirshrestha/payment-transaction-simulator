@@ -13,11 +13,19 @@ class TransactionEngine(
     val state: StateFlow<TerminalState> = _state.asStateFlow()
     private var lastStan = 0
 
+    private companion object {
+        /** In cents. The upper limit is the 12 digits of ISO 8583 field 4. */
+        val ALLOWED_AMOUNTS = 1L..999_999_999_999L
+    }
+
     /**
      * Runs one transaction from card read to Host's answer. [amount] is in cents.
-     * Returns [CommandResult.BUSY] without touching anything unless the engine is Idle.
+     *
+     * @return [CommandResult.BUSY] without touching anything unless the engine is Idle.
+     * [CommandResult.INVALID_AMOUNT] for an amount outside 1 to 999,999,999,999 cents.
      * */
     suspend fun start(amount: Long, type: TransactionType): CommandResult {
+        if (amount !in ALLOWED_AMOUNTS) return CommandResult.INVALID_AMOUNT
         if (!_state.compareAndSet(TerminalState.Idle, TerminalState.CardReading)) {
             return CommandResult.BUSY
         }
@@ -36,7 +44,13 @@ class TransactionEngine(
 
     /** The flow shared by [start] and [retry]. The caller has already moved to CardReading. */
     private suspend fun runTransaction(amount: Long, type: TransactionType): CommandResult {
-        val pan = readPan()
+        // Nothing has been sent yet, so any failure here can safely end the transaction
+        val pan = try {
+            readPan()
+        } catch (e: Throwable) {
+            _state.value = TerminalState.Cancelled
+            throw e
+        }
         if (pan == null) {
             _state.value = TerminalState.CardReadFailed(amount, type)
             return CommandResult.ACCEPTED
@@ -55,6 +69,7 @@ class TransactionEngine(
     /** The card's PAN, or null if the card couldn't be read. */
     private suspend fun readPan(): String? = try {
         cardReader.readCard().valueOf(EmvTag.PAN)?.trimEnd('F')
+            ?.takeIf { pan -> pan.isNotEmpty() && pan.all { it in '0'..'9' } }
     } catch (_: CardReadException) {
         null
     }
