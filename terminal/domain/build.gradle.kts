@@ -12,6 +12,7 @@ dependencies {
 
     testImplementation(kotlin("test-junit5"))
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+    testImplementation("org.jetbrains.lincheck:lincheck:4.0")
 }
 
 kotlin {

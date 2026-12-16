@@ -21,10 +21,27 @@ class TransactionEngine(
         if (!_state.compareAndSet(TerminalState.Idle, TerminalState.CardReading)) {
             return CommandResult.BUSY
         }
-        val card = cardReader.readCard()
+        return runTransaction(amount, type)
+    }
 
+    /** Reads the card again after a failed read, for the same amount and type. */
+    suspend fun retry(): CommandResult {
+        val failedTerminalState =
+            _state.value as? TerminalState.CardReadFailed ?: return CommandResult.NOT_APPLICABLE
+        if (!_state.compareAndSet(failedTerminalState, TerminalState.CardReading)) {
+            return CommandResult.NOT_APPLICABLE
+        }
+        return runTransaction(failedTerminalState.amount, failedTerminalState.type)
+    }
+
+    /** The flow shared by [start] and [retry]. The caller has already moved to CardReading. */
+    private suspend fun runTransaction(amount: Long, type: TransactionType): CommandResult {
+        val pan = readPan()
+        if (pan == null) {
+            _state.value = TerminalState.CardReadFailed(amount, type)
+            return CommandResult.ACCEPTED
+        }
         _state.value = TerminalState.CardPresented
-        val pan = checkNotNull(card.valueOf(EmvTag.PAN)).trimEnd('F')
 
         _state.value = TerminalState.Authorizing
         val response = hostClient.send(
@@ -35,9 +52,28 @@ class TransactionEngine(
         return CommandResult.ACCEPTED
     }
 
-    /** Returns to Idle once a transaction is over. Ignored while one is in progress. */
+    /** The card's PAN, or null if the card couldn't be read. */
+    private suspend fun readPan(): String? = try {
+        cardReader.readCard().valueOf(EmvTag.PAN)?.trimEnd('F')
+    } catch (_: CardReadException) {
+        null
+    }
+
+    /** Returns to Idle from a finished state. Ignored while a transaction is still open. */
     fun reset() {
-        if (_state.value.canReset) _state.value = TerminalState.Idle
+        val current = _state.value
+        if (current.canReset) _state.compareAndSet(current, TerminalState.Idle)
+    }
+
+    /** Abandons a transaction whose card read failed. NOT_APPLICABLE in any other state. */
+    fun cancel(): CommandResult {
+        val failed =
+            _state.value as? TerminalState.CardReadFailed ?: return CommandResult.NOT_APPLICABLE
+        return if (_state.compareAndSet(failed, TerminalState.Cancelled)) {
+            CommandResult.ACCEPTED
+        } else {
+            CommandResult.NOT_APPLICABLE
+        }
     }
 
     /** The next six-digit STAN, wrapping from 999999 back to 000001. */
@@ -49,17 +85,9 @@ class TransactionEngine(
 
 private val TerminalState.canReset: Boolean
     get() = when (this) {
-        TerminalState.Approved,
-        TerminalState.Declined,
-        TerminalState.Cancelled,
-        TerminalState.ConnectionFailed,
-        TerminalState.Reversed,
-        TerminalState.ReversalFailed,
-        is TerminalState.CardReadFailed -> true
+        TerminalState.Approved, TerminalState.Declined, TerminalState.Cancelled, TerminalState.ConnectionFailed, TerminalState.Reversed, TerminalState.ReversalFailed -> true
 
-        TerminalState.Idle,
-        TerminalState.CardReading,
-        TerminalState.CardPresented,
-        TerminalState.Authorizing,
-        TerminalState.Reversing -> false
+        TerminalState.Idle, TerminalState.CardReading, TerminalState.CardPresented, TerminalState.Authorizing, TerminalState.Reversing,
+            // Still an open transaction: it is left by retry() or cancel(), never dropped by reset
+        is TerminalState.CardReadFailed -> false
     }

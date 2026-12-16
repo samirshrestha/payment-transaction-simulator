@@ -157,4 +157,111 @@ class TransactionEngineTest {
 
         assertEquals("378282246310005", hostClient.requests.single().pan)
     }
+
+    @Test
+    fun `an unreadable card ends in CardReadFailed`() = runTest {
+        val cardReader =
+            FakeCardReader().apply { onRead = { throw CardReadException("Tap too short") } }
+        val hostClient = FakeHostClient()
+        val engine = TransactionEngine(cardReader, hostClient)
+
+        val result = engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
+
+        assertEquals(CommandResult.ACCEPTED, result)
+        assertEquals(
+            TerminalState.CardReadFailed(amount = 1_000, type = TransactionType.AUTHORIZATION),
+            engine.state.value
+        )
+        assertEquals(0, hostClient.requests.size)
+    }
+
+    @Test
+    fun `a card with no PAN ends in CardReadFailed`() = runTest {
+        val cardReader = FakeCardReader().apply { onRead = { CardData(emptyList()) } }
+        val hostClient = FakeHostClient()
+        val engine = TransactionEngine(cardReader, hostClient)
+
+        engine.start(amount = 1_000, TransactionType.FINANCIAL)
+
+        assertEquals(
+            TerminalState.CardReadFailed(amount = 1_000, type = TransactionType.FINANCIAL),
+            engine.state.value
+        )
+        assertEquals(0, hostClient.requests.size)
+    }
+
+    @Test
+    fun `retry after a failed card read completes the transaction`() = runTest {
+        val cardReader =
+            FakeCardReader().apply { onRead = { throw CardReadException("Tap too short") } }
+        val hostClient = FakeHostClient()
+        val engine = TransactionEngine(cardReader, hostClient)
+        engine.start(amount = 6_000, type = TransactionType.FINANCIAL)
+        cardReader.onRead = { TEST_CARD }
+
+        val result = engine.retry()
+
+        assertEquals(CommandResult.ACCEPTED, result)
+        assertEquals(TerminalState.Approved, engine.state.value)
+        assertEquals(
+            HostRequest(
+                TransactionType.FINANCIAL,
+                stan = "000001",
+                pan = "4111111111111111",
+                amount = 6_000
+            ), hostClient.requests.single()
+        )
+    }
+
+    @Test
+    fun `retry does nothing when no card read has failed`() = runTest {
+        val engine = TransactionEngine(FakeCardReader(), FakeHostClient())
+
+        val result = engine.retry()
+
+        assertEquals(CommandResult.NOT_APPLICABLE, result)
+        assertEquals(TerminalState.Idle, engine.state.value)
+    }
+
+    @Test
+    fun `reset does not abandon a transaction that is waiting for a retry`() = runTest {
+        val cardReader =
+            FakeCardReader().apply { onRead = { throw CardReadException("Tap too short") } }
+        val engine = TransactionEngine(cardReader, FakeHostClient())
+        engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
+
+        engine.reset()
+
+        assertEquals(
+            TerminalState.CardReadFailed(
+                amount = 1_000,
+                type = TransactionType.AUTHORIZATION
+            ), engine.state.value
+        )
+    }
+
+    @Test
+    fun `cancel abandons a failed card read and reset then returns to Idle`() = runTest {
+        val cardReader =
+            FakeCardReader().apply { onRead = { throw CardReadException("Tap too short") } }
+        val engine = TransactionEngine(cardReader, FakeHostClient())
+        engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
+
+        val result = engine.cancel()
+
+        assertEquals(CommandResult.ACCEPTED, result)
+        assertEquals(TerminalState.Cancelled, engine.state.value)
+        engine.reset()
+        assertEquals(TerminalState.Idle, engine.state.value)
+    }
+
+    @Test
+    fun `cancel does nothing when no card read has failed`() = runTest {
+        val engine = TransactionEngine(FakeCardReader(), FakeHostClient())
+
+        val result = engine.cancel()
+
+        assertEquals(CommandResult.NOT_APPLICABLE, result)
+        assertEquals(TerminalState.Idle, engine.state.value)
+    }
 }
