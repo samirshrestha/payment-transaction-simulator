@@ -119,6 +119,17 @@ Parts of this project are written with a coding agent. Its changes go through th
 - **Project instructions:** [`CLAUDE.md`](./CLAUDE.md) sets the workflow, including which code is written in pairs.
 - **Failure log:** [`docs/agent-failures.md`](./docs/agent-failures.md) records what the agent got wrong and what was added in response.
 
+### Skills
+
+The workflow uses [Matt Pocock's skills](https://github.com/mattpocock/skills) (MIT), such as `/implement`, `/tdd` and `/code-review`. They aren't copied into this repo: [`.claude/settings.json`](./.claude/settings.json) declares the plugin, which applies once you trust the folder in Claude Code. If the skills don't appear, install them by hand:
+
+```bash
+claude plugin marketplace add mattpocock/skills
+claude plugin install mattpocock-skills@mattpocock
+```
+
+### Style checks
+
 To check style, or to fix most problems automatically:
 
 ```bash
