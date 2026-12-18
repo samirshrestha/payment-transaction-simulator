@@ -114,7 +114,7 @@ To install the app (currently an empty shell) on a running emulator or device:
 
 Parts of this project are written with a coding agent. Its changes go through the same gates as anyone else's.
 
-- **CI on every pull request:** `./gradlew build` runs the tests, [ktlint](https://github.com/pinterest/ktlint) and a check that module dependencies follow [ADR-0007](./docs/adr/0007-terminal-module-split.md). Snyk scans dependencies.
+- **CI on every pull request:** `./gradlew build` runs the tests, [ktlint](https://github.com/pinterest/ktlint) and a check that module dependencies follow [ADR-0007](./docs/adr/0007-terminal-module-split.md). Snyk scans dependencies when a `SNYK_TOKEN` secret is available. Without one, as on a pull request from a fork, the `snyk` check passes without scanning.
 - **Branch ruleset:** `main` takes changes only through a pull request with passing checks and resolved review threads.
 - **Project instructions:** [`CLAUDE.md`](./CLAUDE.md) sets the workflow, including which code is written in pairs.
 - **Failure log:** [`docs/agent-failures.md`](./docs/agent-failures.md) records what the agent got wrong and what was added in response.
