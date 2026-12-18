@@ -20,6 +20,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Test the agent hooks
+        run: python -m unittest discover -s .claude/hooks
       - run: ./gradlew build
 
   # Steps below skip cleanly (no failure) until SNYK_TOKEN is added as a repo secret.
