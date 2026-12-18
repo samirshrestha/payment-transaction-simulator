@@ -11,6 +11,30 @@ same problem.
 - **Guardrail added:**
 - **Did it work:**
 
+## 2026-12-19: built a test report that nobody could see
+
+- **What went wrong:** the agent built a hook that ran tests at the end of a turn and reported to
+  the user only, without first checking that the desktop app shows hook messages. It showed neither
+  a `systemMessage` nor a non-blocking hook error.
+- **Who caught it:** the repository owner, who never saw a result.
+- **Guardrail added:** the hook was removed, and a rule in `CLAUDE.md`: confirm a hook's output
+  reaches its reader before building on it.
+- **Did it work:** not yet tested.
+
+## 2026-12-19: hooks passed their tests but mishandled the unhappy paths
+
+- **What went wrong:** in the agent's hooks, editing a manifest or resource queued no tests, an
+  interrupted or over-long test run lost the queue, an unreadable build script crashed the run, and
+  a module that only mentioned `com.android` got the Android test task. All 15 tests passed, because
+  they covered only the cases the agent had designed for.
+- **Who caught it:** CodeRabbit, reviewing [PR 46](https://github.com/samirshrestha/payment-transaction-simulator/pull/46).
+  While fixing these, the agent also measured that a timeout on Windows did not end a run whose
+  output went to a pipe.
+- **Guardrail added:** a test for each case. For the reviewer subagent's checklist: ask what happens
+  when each step fails, times out or is cut off.
+- **Did it work:** the tests covered these cases until the test hook was removed (see above). The
+  checklist item is not yet tested.
+
 ## 2026-12-19: documentation overstated what CI checks
 
 - **What went wrong:** the agent wrote in the README that Snyk scans dependencies. The workflow

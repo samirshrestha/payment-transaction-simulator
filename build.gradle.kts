@@ -39,6 +39,17 @@ tasks.register<JavaExec>("ktlintFormat") {
     args(listOf("--format") + ktlintPatterns)
 }
 
+// Lets the agent's lint hook (.claude/hooks) run ktlint directly on a single file.
+tasks.register("writeKtlintClasspath") {
+    val classpath: FileCollection = ktlint
+    val classpathFile = layout.buildDirectory.file("ktlint-classpath.txt")
+    inputs.files(classpath)
+    outputs.file(classpathFile)
+    doLast {
+        classpathFile.get().asFile.writeText(classpath.asPath)
+    }
+}
+
 // Which modules each module may depend on (ADR-0007). A new module has to be listed here.
 val allowedModuleDependencies = mapOf(
     ":host" to emptySet(),

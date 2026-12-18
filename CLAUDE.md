@@ -108,6 +108,8 @@ POS-to-terminal protocol.
 
 &#x20; happening again.
 
+\- Before building on a hook's output, confirm it reaches its reader in the app being used.
+
 \- Before adding a skill, read the installed ones. Write it only if it adds something they, this
 
 &#x20; file and the docs don't already say.

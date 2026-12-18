@@ -118,6 +118,22 @@ Parts of this project are written with a coding agent. Its changes go through th
 - **Branch ruleset:** `main` takes changes only through a pull request with passing checks and resolved review threads.
 - **Project instructions:** [`CLAUDE.md`](./CLAUDE.md) sets the workflow, including which code is written in pairs.
 - **Failure log:** [`docs/agent-failures.md`](./docs/agent-failures.md) records what the agent got wrong and what was added in response.
+- **Hooks:** scripts that Claude Code runs itself, listed below.
+
+### Hooks
+
+Registered in [`.claude/settings.json`](./.claude/settings.json), with the scripts in [`.claude/hooks`](./.claude/hooks):
+
+| When | What happens |
+|---|---|
+| Before the agent edits a file | Edits to `build/` output, the Gradle wrapper and the dev TLS keystore are refused. Edits under `.claude/` need your approval. |
+| After the agent edits a Kotlin file | ktlint checks that file and sends any violations back to the agent. |
+
+The hooks need Python 3.10 or later on `PATH` as `python`, and Java from `JAVA_HOME` or `PATH`. Without Python they don't run, so the protection is gone too. They see only the agent's edit tools, not your typing or shell commands, so CI is still the real gate. To test the hooks themselves:
+
+```bash
+python -m unittest discover -s .claude/hooks
+```
 
 ### Skills
 
