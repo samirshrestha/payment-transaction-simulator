@@ -11,6 +11,15 @@ same problem.
 - **Guardrail added:**
 - **Did it work:**
 
+## 2026-12-19: documentation overstated what CI checks
+
+- **What went wrong:** the agent wrote in the README that Snyk scans dependencies. The workflow
+  skips the scan, and still passes, when `SNYK_TOKEN` is not available.
+- **Who caught it:** CodeRabbit, reviewing [PR 45](https://github.com/samirshrestha/payment-transaction-simulator/pull/45).
+- **Guardrail added:** none yet. Checking documented claims against the config they describe is a
+  candidate for the reviewer subagent's checklist.
+- **Did it work:** not yet tested.
+
 ## 2026-12-18: proposed a skill that repeated an existing one
 
 - **What went wrong:** the agent suggested writing a "ship a ticket" skill without first reading
