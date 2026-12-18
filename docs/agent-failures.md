@@ -11,6 +11,16 @@ same problem.
 - **Guardrail added:**
 - **Did it work:**
 
+## 2026-12-19: the reviewer was told to file away new bugs as known gaps
+
+- **What went wrong:** the agent told the `payment-reviewer` subagent to list anything covered by an
+  open issue as a known gap. A change that broke something an issue already mentioned could then pass
+  with no findings.
+- **Who caught it:** CodeRabbit, reviewing [PR 49](https://github.com/samirshrestha/payment-transaction-simulator/pull/49).
+- **Guardrail added:** open issues only excuse gaps that were there before. Anything the change
+  introduces or makes worse is a finding.
+- **Did it work:** not yet tested.
+
 ## 2026-12-19: a test passes with the race it guards against put back
 
 - **What went wrong:** in an agent-assisted change ([PR 44](https://github.com/samirshrestha/payment-transaction-simulator/pull/44)),

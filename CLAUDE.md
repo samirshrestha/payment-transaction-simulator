@@ -88,7 +88,7 @@ POS-to-terminal protocol.
 
 \- Before opening a PR that touches `host/` or `terminal/`, run the `payment-reviewer` agent. Give
 
-&#x20; it a diff file (`git diff main...HEAD`, written outside the repo) and the open issue titles.
+&#x20; it a diff file (`git diff main...HEAD`, written outside the repo) and the open issue numbers and titles.
 
 &#x20; Check each finding before acting on it.
 

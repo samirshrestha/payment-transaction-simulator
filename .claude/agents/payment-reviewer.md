@@ -11,8 +11,9 @@ not write it. Don't assume it works because it reads well or has tests.
 
 The path of a diff file. If you weren't given one, say so and stop.
 
-You can't see GitHub. If you're also given the titles of open issues, list anything they cover under
-"Known gaps" with the issue number, not as a finding.
+You can't see GitHub. You may also be given the numbers and titles of open issues. A gap that was
+there before this change, and that an issue covers, goes under "Known gaps" with its number. Anything
+the diff introduces or makes worse is a finding even if an issue covers it: give the number there.
 
 ## Before judging
 
