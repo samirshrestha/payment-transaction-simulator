@@ -86,6 +86,14 @@ POS-to-terminal protocol.
 
 &#x20; next slice. One seam at a time, per the TDD discipline above.
 
+\- Before opening a PR that touches `host/` or `terminal/`, run the `payment-reviewer` agent. Give
+
+&#x20; it a diff file (`git diff main...HEAD`, written outside the repo) and the open issue titles.
+
+&#x20; Check each finding before acting on it.
+
+\- A test written to guard a race or a check must be seen to fail with the guard taken out.
+
 \- If CodeRabbit hasn't reviewed an open PR automatically, request one by commenting
 
 &#x20; `@coderabbitai full review` (or `@coderabbitai review` for an incremental pass). Use

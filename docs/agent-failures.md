@@ -11,6 +11,29 @@ same problem.
 - **Guardrail added:**
 - **Did it work:**
 
+## 2026-12-19: a test passes with the race it guards against put back
+
+- **What went wrong:** in an agent-assisted change ([PR 44](https://github.com/samirshrestha/payment-transaction-simulator/pull/44)),
+  the test `a second reset never overwrites the next transaction` still passes when `reset()` is
+  made non-atomic again.
+- **Who caught it:** bugs planted to try out the reviewer subagent. The other concurrency test did
+  fail with its race planted.
+- **Guardrail added:** a rule in `CLAUDE.md`: see a test for a race or check fail with the guard
+  taken out. The test itself is tracked in
+  [#48](https://github.com/samirshrestha/payment-transaction-simulator/issues/48).
+- **Did it work:** not yet tested.
+
+## 2026-12-19: the new reviewer missed the bug it was written for
+
+- **What went wrong:** run on the code from before the fix for the cancelled card read (see
+  2026-12-16), the first version of the `payment-reviewer` subagent reported no problem there.
+  In another run it said an existing test should fail when it passes; it can't run tests.
+- **Who caught it:** the agent, comparing the reports with the known bug and a test run.
+- **Guardrail added:** the reviewer is told not to assume called code honours cancellation, and
+  `CLAUDE.md` says to check each finding.
+- **Did it work:** it then found the bug in three runs out of three. That shows it follows the rule,
+  not that it would find a new bug of this kind.
+
 ## 2026-12-19: built a test report that nobody could see
 
 - **What went wrong:** the agent built a hook that ran tests at the end of a turn and reported to
