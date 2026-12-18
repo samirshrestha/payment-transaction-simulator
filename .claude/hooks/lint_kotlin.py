@@ -1,7 +1,7 @@
 """PostToolUse hook: runs ktlint on the Kotlin file the agent just edited.
 
 Violations go back to the agent. The file is never rewritten here.
-It also notes the edited module, so run_tests.py knows what to test when the turn ends.
+It also notes the module of any edited file, so run_tests.py knows what to test when the turn ends.
 """
 
 import os
@@ -46,15 +46,19 @@ def main(event: dict, root: Path, run=subprocess.run) -> Result:
     if location is None:
         return Result()
     checkout, relative = location
-    if relative.suffix not in (".kt", ".kts") or not (checkout / relative).is_file():
+    if not (checkout / relative).is_file():
         return Result()
 
     module = module_of(checkout, relative)
-    if module:
+    # Any file of a module can break its tests, a manifest or a resource too. Notes can't.
+    if module and relative.suffix != ".md":
         marker = edited_modules_file(root, event.get("session_id", ""))
         marker.parent.mkdir(parents=True, exist_ok=True)
         with marker.open("a", encoding="utf-8") as notes:
             notes.write(f"{checkout}\t{module}\n")
+
+    if relative.suffix not in (".kt", ".kts"):
+        return Result()
 
     try:
         command = [java(), "-cp", ktlint_classpath(checkout, run), "com.pinterest.ktlint.Main"]

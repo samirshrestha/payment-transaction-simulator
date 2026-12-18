@@ -11,6 +11,19 @@ same problem.
 - **Guardrail added:**
 - **Did it work:**
 
+## 2026-12-19: hooks passed their tests but mishandled the unhappy paths
+
+- **What went wrong:** in the agent's hooks, editing a manifest or resource queued no tests, an
+  interrupted or over-long test run lost the queue, an unreadable build script crashed the run, and
+  a module that only mentioned `com.android` got the Android test task. All 15 tests passed, because
+  they covered only the cases the agent had designed for.
+- **Who caught it:** CodeRabbit, reviewing [PR 46](https://github.com/samirshrestha/payment-transaction-simulator/pull/46).
+  While fixing these, the agent also measured that a timeout on Windows did not end a run whose
+  output went to a pipe.
+- **Guardrail added:** a test for each case. For the reviewer subagent's checklist: ask what happens
+  when each step fails, times out or is cut off.
+- **Did it work:** the tests cover these cases. The checklist item is not yet tested.
+
 ## 2026-12-19: documentation overstated what CI checks
 
 - **What went wrong:** the agent wrote in the README that Snyk scans dependencies. The workflow

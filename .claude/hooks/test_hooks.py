@@ -103,6 +103,10 @@ class LintKotlinTest(FakeProject):
 
         return lint_kotlin.main(self.event(name), self.root, run)
 
+    def notes(self) -> str:
+        marker = self.root / "build/agent-hooks/abc.modules"
+        return marker.read_text(encoding="utf-8") if marker.is_file() else ""
+
     def test_passes_a_clean_file(self):
         self.assertEqual(0, self.lint("host/src/main/kotlin/host/Main.kt").code)
         self.assertEqual("host/src/main/kotlin/host/Main.kt", self.commands[0][-1])
@@ -117,30 +121,52 @@ class LintKotlinTest(FakeProject):
     def test_a_broken_linter_is_reported_without_blaming_the_file(self):
         self.assertEqual(1, self.lint("host/src/main/kotlin/host/Main.kt", 1).code)
 
-    def test_skips_files_that_are_not_kotlin(self):
-        self.add("README.md")
-        self.assertEqual(0, self.lint("README.md").code)
-        self.assertEqual([], self.commands)
-
     def test_notes_the_edited_module(self):
         self.lint("host/src/main/kotlin/host/Main.kt")
-        notes = (self.root / "build/agent-hooks/abc.modules").read_text(encoding="utf-8")
-        self.assertEqual(f"{self.root}\thost\n", notes)
+        self.assertEqual(f"{self.root}\thost\n", self.notes())
+
+    def test_a_module_file_that_is_not_kotlin_is_noted_but_not_linted(self):
+        self.add("terminal/ui/src/main/AndroidManifest.xml")
+        self.assertEqual(0, self.lint("terminal/ui/src/main/AndroidManifest.xml").code)
+        self.assertEqual(f"{self.root}\tterminal/ui\n", self.notes())
+        self.assertEqual([], self.commands)
+
+    def test_documentation_needs_no_lint_and_no_tests(self):
+        for name in ("README.md", "host/CONTEXT.md"):
+            with self.subTest(name):
+                self.add(name)
+                self.assertEqual(0, self.lint(name).code)
+                self.assertEqual("", self.notes())
+                self.assertEqual([], self.commands)
 
 
 class RunTestsTest(FakeProject):
-    def stop(self, returncode: int = 0, output: str = ""):
+    def setUp(self):
+        super().setUp()
         self.commands = []
+        self.timeouts = []
 
-        def run(command, **_):
+    def stop(self, returncode: int = 0, output: str = "", clock=lambda: 0.0):
+        def run(command, stdout, timeout, **_):
             self.commands.append(command)
-            return subprocess.CompletedProcess(command, returncode, output)
+            self.timeouts.append(timeout)
+            stdout.write(output.encode("utf-8"))
+            return subprocess.CompletedProcess(command, returncode)
 
-        return run_tests.main({"session_id": "abc"}, self.root, run)
+        return run_tests.main({"session_id": "abc"}, self.root, run, clock)
 
-    def note(self, *modules: str):
-        lines = "".join(f"{self.root}\t{module}\n" for module in modules)
+    def note(self, *modules: str, checkouts: tuple[Path, ...] = ()):
+        lines = "".join(
+            f"{checkout}\t{module}\n" for checkout in checkouts or (self.root,) for module in modules
+        )
         self.add("build/agent-hooks/abc.modules", lines)
+
+    def second_checkout(self) -> Path:
+        self.add(".claude/worktrees/feature/host/build.gradle.kts", 'kotlin("jvm")')
+        return self.root / ".claude/worktrees/feature"
+
+    def tasks(self) -> list[str]:
+        return [part for command in self.commands for part in command if part.startswith(":")]
 
     def test_does_nothing_when_no_module_was_edited(self):
         self.assertEqual("", self.stop().stdout)
@@ -149,8 +175,13 @@ class RunTestsTest(FakeProject):
     def test_tests_each_edited_module_once(self):
         self.note("host", "terminal/ui", "host")
         self.stop()
-        tasks = [part for part in self.commands[0] if part.startswith(":")]
-        self.assertEqual([":host:test", ":terminal:ui:testDebugUnitTest"], tasks)
+        self.assertEqual([":host:test", ":terminal:ui:testDebugUnitTest"], self.tasks())
+
+    def test_a_jvm_module_that_mentions_android_keeps_the_jvm_task(self):
+        self.add("host/build.gradle.kts", 'kotlin("jvm") // no com.android plugin here')
+        self.note("host")
+        self.stop()
+        self.assertEqual([":host:test"], self.tasks())
 
     def test_failures_are_shown_to_the_user_without_blocking_the_agent(self):
         self.note("host")
@@ -164,7 +195,38 @@ class RunTestsTest(FakeProject):
         self.note("host")
         self.stop()
         self.stop()
-        self.assertEqual([], self.commands)
+        self.assertEqual(1, len(self.commands))
+
+    def test_keeps_the_modules_if_the_run_is_interrupted(self):
+        self.note("host")
+
+        def interrupted(command, **_):
+            raise KeyboardInterrupt
+
+        with self.assertRaises(KeyboardInterrupt):
+            run_tests.main({"session_id": "abc"}, self.root, interrupted)
+        self.stop()
+        self.assertEqual([":host:test"], self.tasks())
+
+    def test_an_unreadable_build_script_does_not_lose_the_other_checkouts(self):
+        self.note("host", checkouts=(self.root, self.second_checkout()))
+        (self.root / "host/build.gradle.kts").unlink()
+        message = json.loads(self.stop().stdout)["systemMessage"]
+        self.assertIn("Tests could not run (host)", message)
+        self.assertIn("Tests passed: :host:test", message)
+
+    def test_checkouts_share_one_time_budget(self):
+        self.note("host", checkouts=(self.root, self.second_checkout()))
+        times = iter([0.0, 0.0, 400.0])
+        self.stop(clock=lambda: next(times))
+        self.assertEqual([540.0, 140.0], self.timeouts)
+
+    def test_reports_the_modules_there_was_no_time_to_test(self):
+        self.note("host", checkouts=(self.root, self.second_checkout()))
+        times = iter([0.0, 0.0, 600.0])
+        message = json.loads(self.stop(clock=lambda: next(times)).stdout)["systemMessage"]
+        self.assertIn("Tests not run, out of time: host", message)
+        self.assertEqual(1, len(self.commands))
 
 
 if __name__ == "__main__":

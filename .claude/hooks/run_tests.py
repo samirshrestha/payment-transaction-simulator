@@ -6,16 +6,21 @@ failing on purpose (the red step of TDD) stays failing until whoever owns the co
 
 import json
 import subprocess
+import tempfile
+import time
 from pathlib import Path
 
 from common import Result, edited_modules_file, gradle_wrapper, run_hook
 
 MAX_LINES = 15
+# Shared by every checkout, and below the hook's 600 s timeout in settings.json, so there is
+# always time left to save and show the report.
+BUDGET_SECONDS = 540
 
 
 def test_task(checkout: Path, module: str) -> str:
     script = (checkout / module / "build.gradle.kts").read_text(encoding="utf-8")
-    name = "testDebugUnitTest" if "com.android" in script else "test"
+    name = "testDebugUnitTest" if 'id("com.android.' in script else "test"
     return f":{module.replace('/', ':')}:{name}"
 
 
@@ -32,27 +37,33 @@ def failures(output: str) -> list[str]:
     return lines[:MAX_LINES] + ([f"... and {extra} more"] if extra > 0 else [])
 
 
-def run_tests(checkout: Path, modules: list[str], run) -> str:
-    tasks = [test_task(checkout, module) for module in modules]
-    names = " ".join(tasks)
+def run_tests(checkout: Path, modules: list[str], run, seconds: float) -> str:
+    folders = " ".join(modules)
+    if seconds <= 0:
+        return f"Tests not run, out of time: {folders}"
     try:
-        tests = run(
-            [gradle_wrapper(checkout), *tasks, "--parallel", "--continue", "--console=plain"],
-            cwd=checkout,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            encoding="utf-8",
-            errors="replace",
-            timeout=540,
-        )
-    except (OSError, subprocess.SubprocessError) as error:
-        return f"Tests could not run ({names}): {error}"
+        tasks = [test_task(checkout, module) for module in modules]
+        # Output goes to a file, not a pipe: on Windows a timeout can't end a run while
+        # Gradle's own process still holds a pipe open.
+        with tempfile.TemporaryFile() as log:
+            tests = run(
+                [gradle_wrapper(checkout), *tasks, "--parallel", "--continue", "--console=plain"],
+                cwd=checkout,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                timeout=seconds,
+            )
+            log.seek(0)
+            output = log.read().decode("utf-8", errors="replace")
+    except (OSError, UnicodeDecodeError, subprocess.SubprocessError) as error:
+        return f"Tests could not run ({folders}): {error}"
+    names = " ".join(tasks)
     if tests.returncode == 0:
         return f"Tests passed: {names}"
-    return "\n".join([f"Tests FAILED: {names}", *failures(tests.stdout)])
+    return "\n".join([f"Tests FAILED: {names}", *failures(output)])
 
 
-def main(event: dict, root: Path, run=subprocess.run) -> Result:
+def main(event: dict, root: Path, run=subprocess.run, clock=time.monotonic) -> Result:
     marker = edited_modules_file(root, event.get("session_id", ""))
     if not marker.is_file():
         return Result()
@@ -60,13 +71,16 @@ def main(event: dict, root: Path, run=subprocess.run) -> Result:
     for line in marker.read_text(encoding="utf-8").splitlines():
         checkout, module = line.split("\t")
         edited.setdefault(checkout, set()).add(module)
-    marker.unlink()
 
+    deadline = clock() + BUDGET_SECONDS
     report = "\n".join(
-        run_tests(Path(checkout), sorted(modules), run) for checkout, modules in edited.items()
+        run_tests(Path(checkout), sorted(modules), run, deadline - clock())
+        for checkout, modules in edited.items()
     )
     # Kept on disk as well, in case the message isn't displayed.
     (marker.parent / "last-test-report.txt").write_text(report + "\n", encoding="utf-8")
+    # Only now, so that a run cut short is tried again at the next stop.
+    marker.unlink()
     return Result(stdout=json.dumps({"systemMessage": report}))
 
 
