@@ -70,7 +70,7 @@ class RequestCodecTest {
             type = TransactionType.AUTHORIZATION,
             stan = "123456",
             pan = "4111111111111111",
-            amount = 1_000_000_000_000L
+            amount = 1_000_000_000_000L,
         )
 
         assertFailsWith<IllegalArgumentException> { RequestCodec.encode(request) }
@@ -349,7 +349,8 @@ class RequestCodecTest {
         val mti = "0100".toByteArray(Charsets.US_ASCII)
         val bitmap = byteArrayOf(0x50, 0x20, 0, 0, 0, 0, 0, 0) // DE2, DE4, DE11 present
         val pan = "164111111111111111".toByteArray(Charsets.US_ASCII)
-        val amount = "-00000012345".toByteArray(Charsets.US_ASCII) // 12 bytes: sign + 11 digits; toLong() alone would accept this
+        // 12 bytes: sign + 11 digits; toLong() alone would accept this
+        val amount = "-00000012345".toByteArray(Charsets.US_ASCII)
         val stan = "000001".toByteArray(Charsets.US_ASCII)
         val message = mti + bitmap + pan + amount + stan
 

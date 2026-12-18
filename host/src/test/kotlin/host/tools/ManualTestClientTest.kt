@@ -51,11 +51,13 @@ class ManualTestClientTest {
 
     @Test
     fun `parses ADVICE and REPEAT together, for a retried Financial Advice, regardless of order`() {
-        val transaction1 = assertIs<Command.Transaction>(parseCommand("FINANCIAL 4111111111111111 10000 1 ADVICE REPEAT"))
+        val transaction1 =
+            assertIs<Command.Transaction>(parseCommand("FINANCIAL 4111111111111111 10000 1 ADVICE REPEAT"))
         assertEquals(true, transaction1.advice)
         assertEquals(true, transaction1.repeat)
 
-        val transaction2 = assertIs<Command.Transaction>(parseCommand("FINANCIAL 4111111111111111 10000 1 REPEAT ADVICE"))
+        val transaction2 =
+            assertIs<Command.Transaction>(parseCommand("FINANCIAL 4111111111111111 10000 1 REPEAT ADVICE"))
         assertEquals(true, transaction2.advice)
         assertEquals(true, transaction2.repeat)
     }

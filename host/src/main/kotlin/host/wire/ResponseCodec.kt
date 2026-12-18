@@ -35,11 +35,13 @@ object ResponseCodec {
         RESPONSE_CODE_BY_DECLINE_REASON.entries.associate { (reason, code) -> code to reason }
 
     private val ALLOWED_RESPONSE_CODES = listOf(APPROVED_CODE) + RESPONSE_CODE_BY_DECLINE_REASON.values
-    private val stanPatternRegEx = Regex("[0-9]{1,$STAN_FIELD_LENGTH}")   // input side: 1-6 digits, before padding
-    private val stanFieldRegEx = Regex("[0-9]{$STAN_FIELD_LENGTH}")        // wire side: exactly 6 digits
+    private val stanPatternRegEx = Regex("[0-9]{1,$STAN_FIELD_LENGTH}") // input side: 1-6 digits, before padding
+    private val stanFieldRegEx = Regex("[0-9]{$STAN_FIELD_LENGTH}") // wire side: exactly 6 digits
 
     fun encode(response: TransactionResponse): ByteArray {
-        require(stanPatternRegEx.matches(response.stan)) { "STAN must fit the fixed 6-digit only field (DE11), was '${response.stan}'" }
+        require(stanPatternRegEx.matches(response.stan)) {
+            "STAN must fit the fixed 6-digit only field (DE11), was '${response.stan}'"
+        }
 
         val mti = Mti.response(response.type, response.advice)
         val bitmap = Bitmap.of(DE_11_STAN, DE_39_RESPONSE_CODE)
@@ -49,9 +51,9 @@ object ResponseCodec {
             ?: APPROVED_CODE
 
         return mti.toByteArray(US_ASCII) +
-                bitmap.toBytes() +
-                stanField.toByteArray(US_ASCII) +
-                responseCodeField.toByteArray(US_ASCII)
+            bitmap.toBytes() +
+            stanField.toByteArray(US_ASCII) +
+            responseCodeField.toByteArray(US_ASCII)
     }
 
     fun decode(bytes: ByteArray): TransactionResponse {

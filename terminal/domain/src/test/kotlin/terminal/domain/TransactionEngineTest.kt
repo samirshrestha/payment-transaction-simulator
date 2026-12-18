@@ -19,7 +19,6 @@ import kotlin.test.assertFailsWith
 @OptIn(ExperimentalCoroutinesApi::class)
 class TransactionEngineTest {
 
-
     /** Collects every state the engine passes through, starting with the current one. */
     private fun TestScope.recordStates(engine: TransactionEngine): List<TerminalState> {
         val states = mutableListOf<TerminalState>()
@@ -134,12 +133,19 @@ class TransactionEngineTest {
         assertEquals(
             listOf(
                 HostRequest(
-                    TransactionType.AUTHORIZATION, stan = "000001", pan = pan, amount = 1_000
+                    TransactionType.AUTHORIZATION,
+                    stan = "000001",
+                    pan = pan,
+                    amount = 1_000,
                 ),
                 HostRequest(
-                    TransactionType.FINANCIAL, stan = "000002", pan = pan, amount = 6_000
+                    TransactionType.FINANCIAL,
+                    stan = "000002",
+                    pan = pan,
+                    amount = 6_000,
                 ),
-            ), hostClient.requests
+            ),
+            hostClient.requests,
         )
     }
 
@@ -167,7 +173,7 @@ class TransactionEngineTest {
         assertEquals(CommandResult.ACCEPTED, result)
         assertEquals(
             TerminalState.CardReadFailed(amount = 1_000, type = TransactionType.AUTHORIZATION),
-            engine.state.value
+            engine.state.value,
         )
         assertEquals(0, hostClient.requests.size)
     }
@@ -182,7 +188,7 @@ class TransactionEngineTest {
 
         assertEquals(
             TerminalState.CardReadFailed(amount = 1_000, type = TransactionType.FINANCIAL),
-            engine.state.value
+            engine.state.value,
         )
         assertEquals(0, hostClient.requests.size)
     }
@@ -202,8 +208,12 @@ class TransactionEngineTest {
         assertEquals(TerminalState.Approved, engine.state.value)
         assertEquals(
             HostRequest(
-                TransactionType.FINANCIAL, stan = "000001", pan = "4111111111111111", amount = 6_000
-            ), hostClient.requests.single()
+                TransactionType.FINANCIAL,
+                stan = "000001",
+                pan = "4111111111111111",
+                amount = 6_000,
+            ),
+            hostClient.requests.single(),
         )
     }
 
@@ -228,8 +238,10 @@ class TransactionEngineTest {
 
         assertEquals(
             TerminalState.CardReadFailed(
-                amount = 1_000, type = TransactionType.AUTHORIZATION
-            ), engine.state.value
+                amount = 1_000,
+                type = TransactionType.AUTHORIZATION,
+            ),
+            engine.state.value,
         )
     }
 
@@ -298,12 +310,13 @@ class TransactionEngineTest {
 
             assertEquals(
                 TerminalState.CardReadFailed(
-                    amount = 1_000, type = TransactionType.AUTHORIZATION
+                    amount = 1_000,
+                    type = TransactionType.AUTHORIZATION,
                 ),
-                engine.state.value, "PAN '$badPan'",
+                engine.state.value,
+                "PAN '$badPan'",
             )
             assertEquals(0, hostClient.requests.size)
-
         }
     }
 
@@ -311,7 +324,12 @@ class TransactionEngineTest {
     fun `an amount outside the allowed range is refused before the card is read`() = runTest {
         for (badAmount in listOf(0L, -500L, 1_000_000_000_000L)) {
             var cardReads = 0
-            val cardReader = FakeCardReader().apply { onRead = { cardReads++; TEST_CARD } }
+            val cardReader = FakeCardReader().apply {
+                onRead = {
+                    cardReads++
+                    TEST_CARD
+                }
+            }
             val engine = TransactionEngine(cardReader, FakeHostClient())
 
             val result = engine.start(amount = badAmount, type = TransactionType.AUTHORIZATION)

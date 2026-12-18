@@ -18,7 +18,8 @@ class BitmapTest {
 
     @Test
     fun `encodes field 1 and field 64 to the first and last bit of the 8-byte array`() {
-        val expected = byteArrayOf(0x80.toByte(), 0, 0, 0, 0, 0, 0, 0x01) // 0x80 = 128, needs .toByte() since Byte is signed
+        // 0x80 = 128, needs .toByte() since Byte is signed
+        val expected = byteArrayOf(0x80.toByte(), 0, 0, 0, 0, 0, 0, 0x01)
         assertContentEquals(expected, Bitmap.of(1, 64).toBytes())
     }
 }

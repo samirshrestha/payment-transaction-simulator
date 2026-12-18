@@ -30,7 +30,12 @@ class MainIntegrationTest {
         server.use {
             val response = send(
                 server,
-                TransactionRequest(type = TransactionType.FINANCIAL, stan = "000001", pan = "4111111111111111", amount = 10_000L),
+                TransactionRequest(
+                    type = TransactionType.FINANCIAL,
+                    stan = "000001",
+                    pan = "4111111111111111",
+                    amount = 10_000L,
+                ),
             )
 
             assertTrue(response.approved)
@@ -45,7 +50,12 @@ class MainIntegrationTest {
         server.use {
             val response = send(
                 server,
-                TransactionRequest(type = TransactionType.FINANCIAL, stan = "000002", pan = "5500000000000004", amount = 1_000L),
+                TransactionRequest(
+                    type = TransactionType.FINANCIAL,
+                    stan = "000002",
+                    pan = "5500000000000004",
+                    amount = 1_000L,
+                ),
             )
 
             assertEquals(DeclineReason.INSUFFICIENT_FUNDS, response.declineReason)

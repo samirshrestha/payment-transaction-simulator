@@ -81,10 +81,7 @@ class HostServer(
     }
 
     companion object {
-        private fun buildSslContext(
-            keystoreResource: String,
-            keystorePassword: String
-        ): SSLContext {
+        private fun buildSslContext(keystoreResource: String, keystorePassword: String): SSLContext {
             val keyStore = KeyStore.getInstance("PKCS12")
             val keystoreStream = HostServer::class.java.getResourceAsStream(keystoreResource)
                 ?: error("Keystore resource not found: $keystoreResource")

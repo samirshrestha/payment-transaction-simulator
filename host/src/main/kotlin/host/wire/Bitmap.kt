@@ -17,7 +17,11 @@ internal data class Bitmap private constructor(private val fields: Set<Int>) {
 
     companion object {
         fun of(vararg fields: Int): Bitmap {
-            require(fields.all { it in 1..64}) { "Bitmap fields must be in 1..64, but was ${fields.contentToString()}"}
+            require(
+                fields.all {
+                    it in 1..64
+                },
+            ) { "Bitmap fields must be in 1..64, but was ${fields.contentToString()}" }
             return Bitmap(fields.toSet())
         }
 
@@ -31,7 +35,6 @@ internal data class Bitmap private constructor(private val fields: Set<Int>) {
         }
 
         /** Byte index and bit mask for data element [field] within the 8-byte primary bitmap. */
-        private fun positionOf(field: Int): Pair<Int, Int> =
-            (field - 1) / 8 to (0x80 shr ((field - 1) % 8))
+        private fun positionOf(field: Int): Pair<Int, Int> = (field - 1) / 8 to (0x80 shr ((field - 1) % 8))
     }
 }

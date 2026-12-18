@@ -51,7 +51,7 @@ internal fun parseCommand(line: String): Command {
         TransactionType.valueOf(tokens[0].uppercase())
     } catch (_: IllegalArgumentException) {
         throw IllegalArgumentException(
-            "Unknown transaction type '${tokens[0]}' -- expected one of ${TransactionType.entries.joinToString()}"
+            "Unknown transaction type '${tokens[0]}' -- expected one of ${TransactionType.entries.joinToString()}",
         )
     }
     val pan = tokens[1]
@@ -123,6 +123,7 @@ fun main(args: Array<String>) {
 
                 when (command) {
                     is Command.Quit -> break
+
                     is Command.Transaction -> {
                         val request = TransactionRequest(
                             type = command.type,
@@ -146,15 +147,16 @@ fun main(args: Array<String>) {
                             println("Error: ${e.message}")
                         } catch (e: SocketTimeoutException) {
                             println(
-                                "Host closed the connection after its idle timeout -- restart the client to continue. (${e.message})"
+                                "Host closed the connection after its idle timeout -- restart the client to continue. (${e.message})",
                             )
                             break
                         } catch (e: IOException) {
                             println(
                                 "Connection closed by Host -- this can happen after a request that violates its " +
                                     "recorded state (e.g. a Reversal referencing an unrecorded STAN, or a PAN/amount " +
-                                    "mismatch); check the Host server's own console for the exact reason. Restart the " +
-                                    "client to continue. (${e.message})"
+                                    "mismatch); check the Host server's own console for the exact reason. " +
+                                    "Restart the " +
+                                    "client to continue. (${e.message})",
                             )
                             break
                         }
