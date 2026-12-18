@@ -231,7 +231,7 @@ class ResponseCodecTest {
     }
 
     @Test
-    fun `refuses to decode unrecognized response code` () {
+    fun `refuses to decode unrecognized response code`() {
         val mti = "0110".toByteArray(Charsets.US_ASCII)
         val bitmap = byteArrayOf(0, 0x20, 0, 0, 2, 0, 0, 0) // DE11, DE39 present
         val stan = "000001".toByteArray(Charsets.US_ASCII)

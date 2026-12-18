@@ -7,10 +7,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** Drives one transaction at a time through its lifecycle. The only writer of [state]. */
-class TransactionEngine(
-    private val cardReader: CardReader,
-    private val hostClient: HostClient,
-) {
+class TransactionEngine(private val cardReader: CardReader, private val hostClient: HostClient) {
     private val _state = MutableStateFlow<TerminalState>(TerminalState.Idle)
     val state: StateFlow<TerminalState> = _state.asStateFlow()
     private var lastStan = 0
@@ -102,9 +99,20 @@ class TransactionEngine(
 
 private val TerminalState.canReset: Boolean
     get() = when (this) {
-        TerminalState.Approved, TerminalState.Declined, TerminalState.Cancelled, TerminalState.ConnectionFailed, TerminalState.Reversed, TerminalState.ReversalFailed -> true
+        TerminalState.Approved,
+        TerminalState.Declined,
+        TerminalState.Cancelled,
+        TerminalState.ConnectionFailed,
+        TerminalState.Reversed,
+        TerminalState.ReversalFailed,
+        -> true
 
-        TerminalState.Idle, TerminalState.CardReading, TerminalState.CardPresented, TerminalState.Authorizing, TerminalState.Reversing,
-            // Still an open transaction: it is left by retry() or cancel(), never dropped by reset
-        is TerminalState.CardReadFailed -> false
+        TerminalState.Idle,
+        TerminalState.CardReading,
+        TerminalState.CardPresented,
+        TerminalState.Authorizing,
+        TerminalState.Reversing,
+        // Still an open transaction: it is left by retry() or cancel(), never dropped by reset
+        is TerminalState.CardReadFailed,
+        -> false
     }

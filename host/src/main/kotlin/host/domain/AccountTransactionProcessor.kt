@@ -36,11 +36,16 @@ class AccountTransactionProcessor(private val accounts: AccountStore) : Transact
                 respond(request, accounts.authorize(request.pan, request.amount)) {
                     Reversible.Authorization(request.pan, request.amount)
                 }
+
             TransactionType.FINANCIAL ->
-                if (request.advice) advise(request)
-                else respond(request, accounts.financial(request.pan, request.amount)) {
-                    Reversible.Financial(request.pan, request.amount)
+                if (request.advice) {
+                    advise(request)
+                } else {
+                    respond(request, accounts.financial(request.pan, request.amount)) {
+                        Reversible.Financial(request.pan, request.amount)
+                    }
                 }
+
             TransactionType.REVERSAL -> reverse(request)
         }
     }
@@ -76,6 +81,7 @@ class AccountTransactionProcessor(private val accounts: AccountStore) : Transact
             reversibleByStan[request.stan] = reversible()
             TransactionResponse(type = request.type, stan = request.stan)
         }
+
         is AccountOutcome.Declined ->
             TransactionResponse(type = request.type, stan = request.stan, declineReason = outcome.reason)
     }

@@ -110,6 +110,35 @@ To install the app (currently an empty shell) on a running emulator or device:
 ./gradlew :terminal:app:installDebug
 ```
 
+## Agent workflow
+
+Parts of this project are written with a coding agent. Its changes go through the same gates as anyone else's.
+
+- **CI on every pull request:** `./gradlew build` runs the tests, [ktlint](https://github.com/pinterest/ktlint) and a check that module dependencies follow [ADR-0007](./docs/adr/0007-terminal-module-split.md). Snyk scans dependencies when a `SNYK_TOKEN` secret is available. Without one, as on a pull request from a fork, the `snyk` check passes without scanning.
+- **Branch ruleset:** `main` takes changes only through a pull request with passing checks and resolved review threads.
+- **Project instructions:** [`CLAUDE.md`](./CLAUDE.md) sets the workflow, including which code is written in pairs.
+- **Failure log:** [`docs/agent-failures.md`](./docs/agent-failures.md) records what the agent got wrong and what was added in response.
+
+### Skills
+
+The workflow uses [Matt Pocock's skills](https://github.com/mattpocock/skills) (MIT), such as `/implement`, `/tdd` and `/code-review`. They aren't copied into this repo: [`.claude/settings.json`](./.claude/settings.json) declares the plugin, which applies once you trust the folder in Claude Code. If the skills don't appear, install them by hand:
+
+```bash
+claude plugin marketplace add mattpocock/skills
+claude plugin install mattpocock-skills@mattpocock
+```
+
+### Style checks
+
+To check style, or to fix most problems automatically:
+
+```bash
+./gradlew ktlintCheck
+./gradlew ktlintFormat
+```
+
+## Tracking
+
 Work is tracked as [GitHub Issues](https://github.com/samirshrestha/payment-transaction-simulator/issues) and on the [Project board](https://github.com/users/samirshrestha/projects/1).
 
 ## License

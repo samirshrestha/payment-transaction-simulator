@@ -21,15 +21,25 @@ object RequestCodec {
     private const val MIN_MESSAGE_LENGTH = PAN_LENGTH_PREFIX_OFFSET + PAN_LENGTH_PREFIX_LENGTH
 
     private fun requireAsciiDigits(value: String, field: String) {
-        require(value.isNotEmpty() && value.all { it in '0'..'9' }) { "$field must contain only ASCII decimal digits, was '$value'" }
+        require(
+            value.isNotEmpty() && value.all {
+                it in '0'..'9'
+            },
+        ) { "$field must contain only ASCII decimal digits, was '$value'" }
     }
 
     fun encode(request: TransactionRequest): ByteArray {
         requireAsciiDigits(request.pan, "PAN")
         requireAsciiDigits(request.stan, "STAN")
-        require(request.pan.length <= PAN_MAX_LENGTH) { "PAN must fit the 2-digit LLVAR length prefix (DE2), was ${request.pan.length} digits" }
-        require(request.stan.length <= STAN_FIELD_LENGTH) { "STAN must fit the fixed 6-digit field (DE11), was '${request.stan}'" }
-        require(request.amount in 0..999_999_999_999) { "Amount must fit the 12-digit field (DE4), was ${request.amount}" }
+        require(request.pan.length <= PAN_MAX_LENGTH) {
+            "PAN must fit the 2-digit LLVAR length prefix (DE2), was ${request.pan.length} digits"
+        }
+        require(request.stan.length <= STAN_FIELD_LENGTH) {
+            "STAN must fit the fixed 6-digit field (DE11), was '${request.stan}'"
+        }
+        require(request.amount in 0..999_999_999_999) {
+            "Amount must fit the 12-digit field (DE4), was ${request.amount}"
+        }
 
         val mti = Mti.request(request.type, request.advice, request.repeat)
         val bitmap = Bitmap.of(DE_2_PAN, DE_4_AMOUNT, DE_11_STAN)
@@ -38,10 +48,10 @@ object RequestCodec {
         val stanField = request.stan.padStart(STAN_FIELD_LENGTH, '0')
 
         return mti.toByteArray(US_ASCII) +
-                bitmap.toBytes() +
-                panField.toByteArray(US_ASCII) +
-                amountField.toByteArray(US_ASCII) +
-                stanField.toByteArray(US_ASCII)
+            bitmap.toBytes() +
+            panField.toByteArray(US_ASCII) +
+            amountField.toByteArray(US_ASCII) +
+            stanField.toByteArray(US_ASCII)
     }
 
     fun decode(bytes: ByteArray): TransactionRequest {
@@ -61,7 +71,9 @@ object RequestCodec {
         val panLengthPrefix = String(bytes, PAN_LENGTH_PREFIX_OFFSET, PAN_LENGTH_PREFIX_LENGTH, US_ASCII)
         requireAsciiDigits(panLengthPrefix, "PAN length prefix")
         val panLength = panLengthPrefix.toInt()
-        require(panLength in 1..PAN_MAX_LENGTH) { "PAN length prefix must be between 1 and $PAN_MAX_LENGTH, was $panLength" }
+        require(panLength in 1..PAN_MAX_LENGTH) {
+            "PAN length prefix must be between 1 and $PAN_MAX_LENGTH, was $panLength"
+        }
         val panOffset = PAN_LENGTH_PREFIX_OFFSET + PAN_LENGTH_PREFIX_LENGTH
         val amountOffset = panOffset + panLength
         val stanOffset = amountOffset + AMOUNT_FIELD_LENGTH
@@ -80,6 +92,13 @@ object RequestCodec {
         val stan = String(bytes, stanOffset, STAN_FIELD_LENGTH, US_ASCII)
         requireAsciiDigits(stan, "STAN")
 
-        return TransactionRequest(type = type, stan = stan, pan = pan, amount = amount, advice = advice, repeat = repeat)
+        return TransactionRequest(
+            type = type,
+            stan = stan,
+            pan = pan,
+            amount = amount,
+            advice = advice,
+            repeat = repeat,
+        )
     }
 }
