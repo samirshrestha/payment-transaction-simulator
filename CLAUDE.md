@@ -38,7 +38,7 @@ POS-to-terminal protocol.
 
 \- POS <-> Terminal transport: pluggable interface, socket/WiFi implementation built first
 
-&#x20; (reflects real WiFi+Serial support at a past role), one-way TLS (Terminal as server, POS
+&#x20; (Serial is an optional stretch, see below), one-way TLS (Terminal as server, POS
 
 &#x20; validates Terminal's cert). Mutual TLS is a deferred stretch item, not core scope. Serial via
 
@@ -94,11 +94,23 @@ POS-to-terminal protocol.
 
 \- After a significant milestone, ask whether any external reference documents should be updated.
 
-\- \*\*Future idea (not set up yet):\*\* branch protection on \`main\` — gate merges behind a free AI
+\- Merging: a GitHub ruleset protects `main`. A change needs a pull request, passing `build` and
 
-&#x20; code reviewer (e.g. CodeRabbit) and Snyk dependency/vulnerability scanning instead of merging
+&#x20; `snyk` checks, and resolved review threads. A merge to `main` builds the Host artifact.
 
-&#x20; directly. Also CI/CD to build artifacts after a PR merges to \`main\`. Not designed yet.
+\- `./gradlew build` also runs ktlint and the module dependency check. `./gradlew ktlintFormat`
+
+&#x20; fixes most style problems.
+
+\- When agent output turns out to be wrong, record it in
+
+&#x20; [docs/agent-failures.md](./docs/agent-failures.md), with the rule or check added to stop it
+
+&#x20; happening again.
+
+\- Before adding a skill, read the installed ones. Write it only if it adds something they, this
+
+&#x20; file and the docs don't already say.
 
 
 

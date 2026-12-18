@@ -110,6 +110,24 @@ To install the app (currently an empty shell) on a running emulator or device:
 ./gradlew :terminal:app:installDebug
 ```
 
+## Agent workflow
+
+Parts of this project are written with a coding agent. Its changes go through the same gates as anyone else's.
+
+- **CI on every pull request:** `./gradlew build` runs the tests, [ktlint](https://github.com/pinterest/ktlint) and a check that module dependencies follow [ADR-0007](./docs/adr/0007-terminal-module-split.md). Snyk scans dependencies.
+- **Branch ruleset:** `main` takes changes only through a pull request with passing checks and resolved review threads.
+- **Project instructions:** [`CLAUDE.md`](./CLAUDE.md) sets the workflow, including which code is written in pairs.
+- **Failure log:** [`docs/agent-failures.md`](./docs/agent-failures.md) records what the agent got wrong and what was added in response.
+
+To check style, or to fix most problems automatically:
+
+```bash
+./gradlew ktlintCheck
+./gradlew ktlintFormat
+```
+
+## Tracking
+
 Work is tracked as [GitHub Issues](https://github.com/samirshrestha/payment-transaction-simulator/issues) and on the [Project board](https://github.com/users/samirshrestha/projects/1).
 
 ## License
