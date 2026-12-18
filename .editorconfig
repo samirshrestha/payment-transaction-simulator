@@ -1,0 +1,8 @@
+root = true
+
+[*.{kt,kts}]
+# Stays close to what IntelliJ IDEA and Android Studio format by default.
+ktlint_code_style = intellij_idea
+max_line_length = 120
+# Backticked test names are sentences, so they may run past the limit.
+ktlint_ignore_back_ticked_identifier = true
