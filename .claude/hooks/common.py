@@ -54,12 +54,6 @@ def java() -> str:
     raise FileNotFoundError("Java not found: set JAVA_HOME or put java on PATH.")
 
 
-def edited_modules_file(root: Path, session_id: str) -> Path:
-    """Where the modules edited during the current turn are noted."""
-    name = "".join(c for c in session_id if c.isalnum() or c == "-") or "session"
-    return root / "build" / "agent-hooks" / f"{name}.modules"
-
-
 def run_hook(main) -> None:
     """Reads the event from stdin, runs the hook and exits with its result."""
     event = json.loads(sys.stdin.buffer.read().decode("utf-8"))

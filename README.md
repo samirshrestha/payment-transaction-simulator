@@ -128,7 +128,6 @@ Registered in [`.claude/settings.json`](./.claude/settings.json), with the scrip
 |---|---|
 | Before the agent edits a file | Edits to `build/` output, the Gradle wrapper and the dev TLS keystore are refused. Edits under `.claude/` need your approval. |
 | After the agent edits a Kotlin file | ktlint checks that file and sends any violations back to the agent. |
-| When the agent finishes a turn | Tests run for the modules it edited. You see the result; the agent isn't told to fix anything, so a deliberately failing test stays yours. It is also written to `build/agent-hooks/last-test-report.txt`. |
 
 The hooks need Python 3.10 or later on `PATH` as `python`, and Java from `JAVA_HOME` or `PATH`. Without Python they don't run, so the protection is gone too. They see only the agent's edit tools, not your typing or shell commands, so CI is still the real gate. To test the hooks themselves:
 

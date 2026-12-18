@@ -1,7 +1,6 @@
 """PostToolUse hook: runs ktlint on the Kotlin file the agent just edited.
 
 Violations go back to the agent. The file is never rewritten here.
-It also notes the module of any edited file, so run_tests.py knows what to test when the turn ends.
 """
 
 import os
@@ -9,15 +8,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from common import Result, edited_modules_file, gradle_wrapper, java, locate, run_hook
-
-
-def module_of(checkout: Path, relative: Path) -> str | None:
-    """The folder of the module that owns the file, or None for files of the root project."""
-    for folder in list(relative.parents)[:-1]:
-        if (checkout / folder / "build.gradle.kts").is_file():
-            return folder.as_posix()
-    return None
+from common import Result, gradle_wrapper, java, locate, run_hook
 
 
 def ktlint_classpath(checkout: Path, run) -> str:
@@ -46,18 +37,7 @@ def main(event: dict, root: Path, run=subprocess.run) -> Result:
     if location is None:
         return Result()
     checkout, relative = location
-    if not (checkout / relative).is_file():
-        return Result()
-
-    module = module_of(checkout, relative)
-    # Any file of a module can break its tests, a manifest or a resource too. Notes can't.
-    if module and relative.suffix != ".md":
-        marker = edited_modules_file(root, event.get("session_id", ""))
-        marker.parent.mkdir(parents=True, exist_ok=True)
-        with marker.open("a", encoding="utf-8") as notes:
-            notes.write(f"{checkout}\t{module}\n")
-
-    if relative.suffix not in (".kt", ".kts"):
+    if relative.suffix not in (".kt", ".kts") or not (checkout / relative).is_file():
         return Result()
 
     try:
@@ -71,7 +51,7 @@ def main(event: dict, root: Path, run=subprocess.run) -> Result:
             timeout=60,
         )
     except (OSError, subprocess.SubprocessError) as error:
-        # Exit 1 shows the problem to the user without sending the agent off to fix it.
+        # Exit 1 is a non-blocking error: it doesn't send the agent off to fix anything.
         return Result(code=1, stderr=f"Lint hook could not run ktlint: {error}")
 
     if lint.returncode == 0:
