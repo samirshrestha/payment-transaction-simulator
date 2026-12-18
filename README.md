@@ -119,6 +119,11 @@ Parts of this project are written with a coding agent. Its changes go through th
 - **Project instructions:** [`CLAUDE.md`](./CLAUDE.md) sets the workflow, including which code is written in pairs.
 - **Failure log:** [`docs/agent-failures.md`](./docs/agent-failures.md) records what the agent got wrong and what was added in response.
 - **Hooks:** scripts that Claude Code runs itself, listed below.
+- **Reviewer:** a subagent that checks a change against the payment rules, described below.
+
+### Reviewer
+
+[`payment-reviewer`](./.claude/agents/payment-reviewer.md) reads a diff with none of the context of whoever wrote it, and looks for broken payment rules: a request leaving after a cancel, a transaction with no way out, a Reversal or Advice applied twice. It takes its rules from the `CONTEXT.md` files and ADRs, can only read, and reports each finding as a case that goes wrong. [`CLAUDE.md`](./CLAUDE.md) asks for it before a pull request that touches `host/` or `terminal/`. Nothing enforces that, and its findings need checking like any other review.
 
 ### Hooks
 
