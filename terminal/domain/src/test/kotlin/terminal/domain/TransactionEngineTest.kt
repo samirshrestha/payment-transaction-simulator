@@ -45,13 +45,13 @@ class TransactionEngineTest {
         assertEquals(CommandResult.ACCEPTED, result)
         assertEquals(
             listOf(
-                TerminalState.Idle,
-                TerminalState.CardReading,
-                TerminalState.CardPresented,
-                TerminalState.Authorizing,
-                TerminalState.Approved,
+                TerminalState.Idle::class,
+                TerminalState.CardReading::class,
+                TerminalState.CardPresented::class,
+                TerminalState.Authorizing::class,
+                TerminalState.Approved::class,
             ),
-            states,
+            states.map { it::class },
         )
     }
 

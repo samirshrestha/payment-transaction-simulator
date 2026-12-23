@@ -25,7 +25,7 @@ class TransactionEngine(private val cardReader: CardReader, private val hostClie
      * */
     suspend fun start(amount: Long, type: TransactionType): CommandResult {
         if (amount !in ALLOWED_AMOUNTS) return CommandResult.INVALID_AMOUNT
-        if (!_state.compareAndSet(TerminalState.Idle, TerminalState.CardReading)) {
+        if (!_state.compareAndSet(TerminalState.Idle, TerminalState.CardReading())) {
             return CommandResult.BUSY
         }
         return runTransaction(amount, type)
@@ -35,7 +35,7 @@ class TransactionEngine(private val cardReader: CardReader, private val hostClie
     suspend fun retry(): CommandResult {
         val failedTerminalState =
             _state.value as? TerminalState.CardReadFailed ?: return CommandResult.NOT_APPLICABLE
-        if (!_state.compareAndSet(failedTerminalState, TerminalState.CardReading)) {
+        if (!_state.compareAndSet(failedTerminalState, TerminalState.CardReading())) {
             return CommandResult.NOT_APPLICABLE
         }
         return runTransaction(failedTerminalState.amount, failedTerminalState.type)
@@ -54,7 +54,7 @@ class TransactionEngine(private val cardReader: CardReader, private val hostClie
             _state.value = TerminalState.CardReadFailed(amount, type)
             return CommandResult.ACCEPTED
         }
-        _state.value = TerminalState.CardPresented
+        _state.value = TerminalState.CardPresented()
 
         _state.value = TerminalState.Authorizing
         val response = hostClient.send(
@@ -108,8 +108,8 @@ private val TerminalState.canReset: Boolean
         -> true
 
         TerminalState.Idle,
-        TerminalState.CardReading,
-        TerminalState.CardPresented,
+        is TerminalState.CardReading,
+        is TerminalState.CardPresented,
         TerminalState.Authorizing,
         TerminalState.Reversing,
         // Still an open transaction: it is left by retry() or cancel(), never dropped by reset

@@ -3,8 +3,6 @@ package terminal.domain
 /** Where the current transaction is in its lifecycle. See `terminal\CONTEXT.md`. */
 sealed interface TerminalState {
     data object Idle : TerminalState
-    data object CardReading : TerminalState
-    data object CardPresented : TerminalState
     data object Authorizing : TerminalState
     data object Approved : TerminalState
     data object Declined : TerminalState
@@ -13,6 +11,12 @@ sealed interface TerminalState {
     data object Reversing : TerminalState
     data object Reversed : TerminalState
     data object ReversalFailed : TerminalState
+
+    /** Waiting for a card. Not an object: each read gets its own instance, equal only to itself. */
+    class CardReading : TerminalState
+
+    /** The card has been read and nothing has been sent yet. One instance per read, as above. */
+    class CardPresented : TerminalState
 
     /** The card couldn't be read. Holds the transaction so the operator can retry without re-entering it. */
     data class CardReadFailed(val amount: Long, val type: TransactionType) : TerminalState

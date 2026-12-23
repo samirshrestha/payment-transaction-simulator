@@ -11,6 +11,7 @@ import org.jetbrains.lincheck.Lincheck
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 
 @OptIn(DelicateCoroutinesApi::class)
 class TransactionEngineConcurrencyTest {
@@ -38,8 +39,8 @@ class TransactionEngineConcurrencyTest {
         retry.join()
         cancel.join()
 
-        val expected = if (retried) TerminalState.CardReading else TerminalState.Cancelled
-        assertEquals(expected, engine.state.value)
+        val expected = if (retried) TerminalState.CardReading::class else TerminalState.Cancelled::class
+        assertEquals(expected, engine.state.value::class)
     }
 
     @Test
@@ -64,6 +65,6 @@ class TransactionEngineConcurrencyTest {
         doneButton.join()
         autoTimeout.join()
 
-        assertEquals(TerminalState.CardReading, engine.state.value)
+        assertIs<TerminalState.CardReading>(engine.state.value)
     }
 }
