@@ -270,7 +270,7 @@ class TransactionEngineTest {
     }
 
     @Test
-    fun `cancel does nothing when no card read has failed`() = runTest {
+    fun `cancel does nothing when no transaction is in progress`() = runTest {
         val engine = TransactionEngine(FakeCardReader(), FakeHostClient())
 
         val result = engine.cancel()
@@ -373,6 +373,52 @@ class TransactionEngineTest {
         assertEquals(CommandResult.ACCEPTED, result)
         assertEquals(TerminalState.Cancelled, engine.state.value)
         assertEquals(emptyList(), hostClient.requests)
+    }
+
+    @Test
+    fun `cancel is refused once the request is sent and Host's answer still applies`() = runTest {
+        val hostResponse = CompletableDeferred<HostResponse>()
+        val hostClient = FakeHostClient().apply { respond = { hostResponse.await() } }
+        val engine = TransactionEngine(FakeCardReader(), hostClient)
+        val transactionDeferred = async { engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION) }
+        runCurrent()
+
+        val whileAuthorizing = engine.cancel()
+
+        assertEquals(CommandResult.NOT_APPLICABLE, whileAuthorizing)
+        assertEquals(TerminalState.Authorizing, engine.state.value)
+
+        hostResponse.complete(HostResponse(approved = true))
+        transactionDeferred.await()
+        val afterApproval = engine.cancel()
+
+        assertEquals(CommandResult.NOT_APPLICABLE, afterApproval)
+        assertEquals(TerminalState.Approved, engine.state.value)
+    }
+
+    @Test
+    fun `a reader that fails after cancel leaves the next transaction alone`() = runTest {
+        val lateFailure = CompletableDeferred<CardData>()
+        var reads = 0
+        val cardReader = FakeCardReader().apply {
+            onRead = {
+                if (reads++ == 0) withContext(NonCancellable) { lateFailure.await() } else awaitCancellation()
+            }
+        }
+        val engine = TransactionEngine(cardReader, FakeHostClient())
+        val first = async { runCatching { engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION) } }
+        runCurrent()
+        engine.cancel()
+        engine.reset()
+        val second = launch { engine.start(amount = 2_000, type = TransactionType.FINANCIAL) }
+        runCurrent()
+
+        lateFailure.completeExceptionally(IllegalStateException("Reader hardware fault"))
+        runCurrent()
+
+        assertIs<IllegalStateException>(first.await().exceptionOrNull())
+        assertIs<TerminalState.CardReading>(engine.state.value)
+        second.cancel()
     }
 
     @Test
