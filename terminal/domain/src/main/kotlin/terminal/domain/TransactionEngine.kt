@@ -1,10 +1,12 @@
 package terminal.domain
 
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 
 /** Drives one transaction at a time through its lifecycle. The only writer of [state]. */
 class TransactionEngine(private val cardReader: CardReader, private val hostClient: HostClient) {
@@ -18,51 +20,70 @@ class TransactionEngine(private val cardReader: CardReader, private val hostClie
     }
 
     /**
-     * Runs one transaction from card read to Host's answer. [amount] is in cents.
+     * Runs one transaction from card read to Host's answer, unless [cancel] ends it before anything is sent.
+     * [amount] is in cents.
      *
-     * @return [CommandResult.BUSY] without touching anything unless the engine is Idle.
+     * @return [CommandResult.ACCEPTED] if the transaction was started, however it turned out, including cancelled.
+     * [CommandResult.BUSY] without touching anything unless the engine is Idle.
      * [CommandResult.INVALID_AMOUNT] for an amount outside 1 to 999,999,999,999 cents.
-     * */
+     */
     suspend fun start(amount: Long, type: TransactionType): CommandResult {
         if (amount !in ALLOWED_AMOUNTS) return CommandResult.INVALID_AMOUNT
-        if (!_state.compareAndSet(TerminalState.Idle, TerminalState.CardReading)) {
-            return CommandResult.BUSY
-        }
-        return runTransaction(amount, type)
+        return runTransaction(TerminalState.Idle, amount, type, refusal = CommandResult.BUSY)
     }
 
     /** Reads the card again after a failed read, for the same amount and type. */
     suspend fun retry(): CommandResult {
-        val failedTerminalState =
-            _state.value as? TerminalState.CardReadFailed ?: return CommandResult.NOT_APPLICABLE
-        if (!_state.compareAndSet(failedTerminalState, TerminalState.CardReading)) {
-            return CommandResult.NOT_APPLICABLE
-        }
-        return runTransaction(failedTerminalState.amount, failedTerminalState.type)
+        val failed = _state.value as? TerminalState.CardReadFailed ?: return CommandResult.NOT_APPLICABLE
+        return runTransaction(failed, failed.amount, failed.type, refusal = CommandResult.NOT_APPLICABLE)
     }
 
-    /** The flow shared by [start] and [retry]. The caller has already moved to CardReading. */
-    private suspend fun runTransaction(amount: Long, type: TransactionType): CommandResult {
+    /**
+     * The flow shared by [start] and [retry]: moves from [from] to CardReading and carries on from there.
+     * Returns [refusal] if the engine is no longer in [from].
+     */
+    private suspend fun runTransaction(
+        from: TerminalState,
+        amount: Long,
+        type: TransactionType,
+        refusal: CommandResult,
+    ): CommandResult = coroutineScope {
+        // Lazy, so the reader isn't touched unless this call wins the move to CardReading
+        val cardRead = async(start = CoroutineStart.LAZY) { readPan() }
+        val reading = TerminalState.CardReading(cardRead)
+        if (!_state.compareAndSet(from, reading)) {
+            cardRead.cancel()
+            return@coroutineScope refusal
+        }
         // Nothing has been sent yet, so any failure here can safely end the transaction
         val pan = try {
-            readPan().also { currentCoroutineContext().ensureActive() }
+            // Also throws if the caller was cancelled, even when the reader ignored it
+            cardRead.join()
+            // cancel() got there first and has already set the state
+            if (_state.value !== reading) return@coroutineScope CommandResult.ACCEPTED
+            cardRead.await()
         } catch (e: Throwable) {
-            _state.value = TerminalState.Cancelled
+            _state.compareAndSet(reading, TerminalState.Cancelled)
             throw e
         }
         if (pan == null) {
-            _state.value = TerminalState.CardReadFailed(amount, type)
-            return CommandResult.ACCEPTED
+            _state.compareAndSet(reading, TerminalState.CardReadFailed(amount, type))
+            return@coroutineScope CommandResult.ACCEPTED
         }
-        _state.value = TerminalState.CardPresented
 
-        _state.value = TerminalState.Authorizing
+        // From here each move only happens if cancel() hasn't got in first
+        val presented = TerminalState.CardPresented()
+        if (!_state.compareAndSet(reading, presented)) return@coroutineScope CommandResult.ACCEPTED
+        // The point of no return
+        if (!_state.compareAndSet(presented, TerminalState.Authorizing)) {
+            return@coroutineScope CommandResult.ACCEPTED
+        }
         val response = hostClient.send(
             HostRequest(type = type, stan = nextStan(), pan = pan, amount = amount),
         )
 
         _state.value = if (response.approved) TerminalState.Approved else TerminalState.Declined
-        return CommandResult.ACCEPTED
+        CommandResult.ACCEPTED
     }
 
     /** The card's PAN, or null if the card couldn't be read. */
@@ -79,15 +100,13 @@ class TransactionEngine(private val cardReader: CardReader, private val hostClie
         if (current.canReset) _state.compareAndSet(current, TerminalState.Idle)
     }
 
-    /** Abandons a transaction whose card read failed. NOT_APPLICABLE in any other state. */
+    /** Abandons a transaction that hasn't been sent to Host. NOT_APPLICABLE in any other state. */
     fun cancel(): CommandResult {
-        val failed =
-            _state.value as? TerminalState.CardReadFailed ?: return CommandResult.NOT_APPLICABLE
-        return if (_state.compareAndSet(failed, TerminalState.Cancelled)) {
-            CommandResult.ACCEPTED
-        } else {
-            CommandResult.NOT_APPLICABLE
-        }
+        // getAndUpdate tries again if the transaction moves on between reading the state and swapping it
+        val previous = _state.getAndUpdate { if (it.canCancel) TerminalState.Cancelled else it }
+        if (!previous.canCancel) return CommandResult.NOT_APPLICABLE
+        if (previous is TerminalState.CardReading) previous.cardRead.cancel()
+        return CommandResult.ACCEPTED
     }
 
     /** The next six-digit STAN, wrapping from 999999 back to 000001. */
@@ -108,11 +127,30 @@ private val TerminalState.canReset: Boolean
         -> true
 
         TerminalState.Idle,
-        TerminalState.CardReading,
-        TerminalState.CardPresented,
+        is TerminalState.CardReading,
+        is TerminalState.CardPresented,
         TerminalState.Authorizing,
         TerminalState.Reversing,
         // Still an open transaction: it is left by retry() or cancel(), never dropped by reset
         is TerminalState.CardReadFailed,
+        -> false
+    }
+
+private val TerminalState.canCancel: Boolean
+    get() = when (this) {
+        is TerminalState.CardReading,
+        is TerminalState.CardPresented,
+        is TerminalState.CardReadFailed,
+        -> true
+
+        TerminalState.Idle,
+        TerminalState.Authorizing,
+        TerminalState.Approved,
+        TerminalState.Declined,
+        TerminalState.Cancelled,
+        TerminalState.ConnectionFailed,
+        TerminalState.Reversing,
+        TerminalState.Reversed,
+        TerminalState.ReversalFailed,
         -> false
     }

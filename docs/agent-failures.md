@@ -11,6 +11,16 @@ same problem.
 - **Guardrail added:**
 - **Did it work:**
 
+## 2026-12-24: gave a check command that did not exist
+
+- **What went wrong:** while pairing on [#12](https://github.com/samirshrestha/payment-transaction-simulator/issues/12),
+  the agent asked for `./gradlew :terminal:domain:ktlintCheck` without having run it. `ktlintCheck`
+  is only a task of the root project.
+- **Who caught it:** the repository owner, by asking whether ktlint was set up.
+- **Guardrail added:** none yet. The agent ran each later check before asking for it, which nothing
+  enforces.
+- **Did it work:** not yet tested.
+
 ## 2026-12-19: the reviewer was told to file away new bugs as known gaps
 
 - **What went wrong:** the agent told the `payment-reviewer` subagent to list anything covered by an
@@ -31,7 +41,8 @@ same problem.
 - **Guardrail added:** a rule in `CLAUDE.md`: see a test for a race or check fail with the guard
   taken out. The test itself is tracked in
   [#48](https://github.com/samirshrestha/payment-transaction-simulator/issues/48).
-- **Did it work:** not yet tested.
+- **Did it work:** yes, on 2026-12-26. A new Lincheck test for cancel racing the send still passed
+  with its check removed, so it was not added. A single-threaded test covers that check.
 
 ## 2026-12-19: the new reviewer missed the bug it was written for
 
