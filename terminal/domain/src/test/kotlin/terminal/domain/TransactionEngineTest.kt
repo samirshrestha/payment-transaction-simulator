@@ -3,19 +3,27 @@ package terminal.domain
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TransactionEngineTest {
@@ -295,6 +303,75 @@ class TransactionEngineTest {
         assertEquals(TerminalState.Cancelled, engine.state.value)
         assertTrue(readInterrupted)
         assertEquals(CommandResult.ACCEPTED, transactionDeferred.await())
+        assertEquals(emptyList(), hostClient.requests)
+    }
+
+    @Test
+    fun `a card that arrives after cancel is not sent and leaves the next transaction alone`() = runTest {
+        val lateCard = CompletableDeferred<CardData>()
+        val nextCard = CompletableDeferred<CardData>()
+        var reads = 0
+        val cardReader = FakeCardReader().apply {
+            onRead = {
+                if (reads++ == 0) {
+                    // A badly behaved reader: ignores the cancel and goes on waiting for its card
+                    withContext(NonCancellable) { lateCard.await() }
+                } else {
+                    nextCard.await()
+                }
+            }
+        }
+        val hostClient = FakeHostClient()
+        val engine = TransactionEngine(cardReader, hostClient)
+        val first = async { engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION) }
+        runCurrent()
+        engine.cancel()
+        engine.reset()
+        val second = async { engine.start(amount = 2_000, type = TransactionType.FINANCIAL) }
+        runCurrent()
+        assertFalse(first.isCompleted, "the first read should still be waiting")
+
+        lateCard.complete(TEST_CARD)
+        runCurrent()
+
+        assertEquals(CommandResult.ACCEPTED, first.await())
+        assertIs<TerminalState.CardReading>(engine.state.value)
+        assertEquals(emptyList(), hostClient.requests)
+
+        nextCard.complete(TEST_CARD)
+        second.await()
+        assertEquals(2_000, hostClient.requests.single().amount)
+    }
+
+    @Test
+    fun `a reader's own timeout is not mistaken for an operator cancel`() = runTest {
+        val cardReader = FakeCardReader().apply { onRead = { withTimeout(5_000.milliseconds) { awaitCancellation() } } }
+        val hostClient = FakeHostClient()
+        val engine = TransactionEngine(cardReader, hostClient)
+
+        assertFailsWith<TimeoutCancellationException> {
+            engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
+        }
+
+        assertEquals(TerminalState.Cancelled, engine.state.value)
+        assertEquals(emptyList(), hostClient.requests)
+    }
+
+    @Test
+    fun `cancel just after the card is read ends in Cancelled without sending anything`() = runTest {
+        val hostClient = FakeHostClient()
+        val engine = TransactionEngine(FakeCardReader(), hostClient)
+        var result: CommandResult? = null
+        // Unconfined, so this runs as soon as the state changes, before the engine takes its next step
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            engine.state.first { it is TerminalState.CardPresented }
+            result = engine.cancel()
+        }
+
+        engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
+
+        assertEquals(CommandResult.ACCEPTED, result)
+        assertEquals(TerminalState.Cancelled, engine.state.value)
         assertEquals(emptyList(), hostClient.requests)
     }
 

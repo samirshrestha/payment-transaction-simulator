@@ -137,11 +137,11 @@ private val TerminalState.canReset: Boolean
 private val TerminalState.canCancel: Boolean
     get() = when (this) {
         is TerminalState.CardReading,
+        is TerminalState.CardPresented,
         is TerminalState.CardReadFailed,
         -> true
 
         TerminalState.Idle,
-        is TerminalState.CardPresented,
         TerminalState.Authorizing,
         TerminalState.Approved,
         TerminalState.Declined,
