@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TransactionEngineTest {
@@ -268,6 +269,33 @@ class TransactionEngineTest {
 
         assertEquals(CommandResult.NOT_APPLICABLE, result)
         assertEquals(TerminalState.Idle, engine.state.value)
+    }
+
+    @Test
+    fun `cancel during the card read ends in Cancelled without sending anything`() = runTest {
+        var readInterrupted = false
+        val cardReader = FakeCardReader().apply {
+            onRead = {
+                try {
+                    awaitCancellation()
+                } finally {
+                    readInterrupted = true
+                }
+            }
+        }
+        val hostClient = FakeHostClient()
+        val engine = TransactionEngine(cardReader, hostClient)
+        val transactionDeferred = async { engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION) }
+        runCurrent()
+
+        val result = engine.cancel()
+        runCurrent()
+
+        assertEquals(CommandResult.ACCEPTED, result)
+        assertEquals(TerminalState.Cancelled, engine.state.value)
+        assertTrue(readInterrupted)
+        assertEquals(CommandResult.ACCEPTED, transactionDeferred.await())
+        assertEquals(emptyList(), hostClient.requests)
     }
 
     @Test
