@@ -7,6 +7,8 @@ interface CardReader {
      *
      * @throws CardReadException if the card can't be read. The transaction stays open for a retry.
      * Any other exception reaches the engine's caller, even one thrown while the read was being cancelled.
+     * A CancellationException, such as the reader's own timeout, is not passed on if cancel() was called
+     * before the engine handled it.
      */
     suspend fun readCard(): CardData
 }
