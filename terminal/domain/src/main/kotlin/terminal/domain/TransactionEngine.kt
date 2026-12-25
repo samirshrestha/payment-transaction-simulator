@@ -20,11 +20,13 @@ class TransactionEngine(private val cardReader: CardReader, private val hostClie
     }
 
     /**
-     * Runs one transaction from card read to Host's answer. [amount] is in cents.
+     * Runs one transaction from card read to Host's answer, unless [cancel] ends it before anything is sent.
+     * [amount] is in cents.
      *
-     * @return [CommandResult.BUSY] without touching anything unless the engine is Idle.
+     * @return [CommandResult.ACCEPTED] if the transaction was started, however it turned out, including cancelled.
+     * [CommandResult.BUSY] without touching anything unless the engine is Idle.
      * [CommandResult.INVALID_AMOUNT] for an amount outside 1 to 999,999,999,999 cents.
-     * */
+     */
     suspend fun start(amount: Long, type: TransactionType): CommandResult {
         if (amount !in ALLOWED_AMOUNTS) return CommandResult.INVALID_AMOUNT
         return runTransaction(TerminalState.Idle, amount, type, refusal = CommandResult.BUSY)
@@ -55,7 +57,7 @@ class TransactionEngine(private val cardReader: CardReader, private val hostClie
         }
         // Nothing has been sent yet, so any failure here can safely end the transaction
         val pan = try {
-            // Also throws if the caller was canceled, even when the reader ignored it
+            // Also throws if the caller was cancelled, even when the reader ignored it
             cardRead.join()
             // cancel() got there first and has already set the state
             if (_state.value !== reading) return@coroutineScope CommandResult.ACCEPTED

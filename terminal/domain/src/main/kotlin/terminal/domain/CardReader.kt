@@ -2,9 +2,11 @@ package terminal.domain
 
 interface CardReader {
     /**
-     * Suspends until a card has been presented and read.
+     * Suspends until a card has been presented and read. Must stop waiting when its coroutine is
+     * cancelled, so that a cancelled read can't take the next transaction's tap.
      *
-     * @throws CardReadException if the card can't be read
+     * @throws CardReadException if the card can't be read. The transaction stays open for a retry.
+     * Any other exception reaches the engine's caller, even one thrown while the read was being cancelled.
      */
     suspend fun readCard(): CardData
 }
