@@ -1,8 +1,13 @@
 root = true
 
 [*.{kt,kts}]
-# Stays close to what IntelliJ IDEA and Android Studio format by default.
+# Android Studio's Reformat Code (Ctrl+Alt+L) and ktlint should agree, so formatting in the IDE passes the build.
 ktlint_code_style = intellij_idea
 max_line_length = 120
 # Backticked test names are sentences, so they may run past the limit.
 ktlint_ignore_back_ticked_identifier = true
+# Android Studio indents continuation lines by 8 unless told otherwise.
+ij_continuation_indent_size = 4
+# Reformat Code does not add trailing commas, so they are optional.
+ktlint_standard_trailing-comma-on-call-site = disabled
+ktlint_standard_trailing-comma-on-declaration-site = disabled
