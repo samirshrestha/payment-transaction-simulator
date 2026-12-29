@@ -158,6 +158,8 @@ To check style, or to fix most problems automatically:
 ./gradlew ktlintFormat
 ```
 
+Android Studio's Reformat Code (Ctrl+Alt+L) follows the same style, through [`.editorconfig`](./.editorconfig).
+
 ## Tracking
 
 Work is tracked as [GitHub Issues](https://github.com/samirshrestha/payment-transaction-simulator/issues) and on the [Project board](https://github.com/users/samirshrestha/projects/1).
