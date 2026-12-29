@@ -17,11 +17,13 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -96,6 +98,36 @@ class TransactionEngineTest {
             states.map { it::class },
         )
         assertEquals(1, hostClient.requests.size)
+    }
+
+    @Test
+    fun `a link that drops after sending does not end in ConnectionFailed`() = runTest {
+        val hostClient = FakeHostClient().apply {
+            respond = { throw IOException("Connection reset while waiting for Host") }
+        }
+        val engine = TransactionEngine(FakeCardReader(), hostClient)
+
+        // How this failure is handled is up to #14. It must only not be reported as never sent
+        runCatching { engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION) }
+
+        assertNotEquals(TerminalState.ConnectionFailed, engine.state.value)
+    }
+
+    @Test
+    fun `after ConnectionFailed the next transaction goes through with a new STAN`() = runTest {
+        val hostClient = FakeHostClient().apply {
+            respond = { throw RequestNotSentException("Connection refused") }
+        }
+        val engine = TransactionEngine(FakeCardReader(), hostClient)
+        engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
+        hostClient.respond = { HostResponse(approved = true) }
+
+        engine.reset()
+        assertEquals(TerminalState.Idle, engine.state.value)
+        engine.start(amount = 2_000, type = TransactionType.AUTHORIZATION)
+
+        assertEquals(TerminalState.Approved, engine.state.value)
+        assertEquals(listOf("000001", "000002"), hostClient.requests.map { it.stan })
     }
 
     @Test
