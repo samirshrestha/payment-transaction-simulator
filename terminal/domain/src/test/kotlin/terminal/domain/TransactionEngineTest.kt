@@ -75,6 +75,30 @@ class TransactionEngineTest {
     }
 
     @Test
+    fun `a request that can't be sent ends in ConnectionFailed without a retry`() = runTest {
+        val hostClient = FakeHostClient().apply {
+            respond = { throw RequestNotSentException("Connection refused") }
+        }
+        val engine = TransactionEngine(FakeCardReader(), hostClient)
+        val states = recordStates(engine)
+
+        val result = engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
+
+        assertEquals(CommandResult.ACCEPTED, result)
+        assertEquals(
+            listOf(
+                TerminalState.Idle::class,
+                TerminalState.CardReading::class,
+                TerminalState.CardPresented::class,
+                TerminalState.Authorizing::class,
+                TerminalState.ConnectionFailed::class,
+            ),
+            states.map { it::class },
+        )
+        assertEquals(1, hostClient.requests.size)
+    }
+
+    @Test
     fun `reset returns a finished transaction to Idle`() = runTest {
         val engine = TransactionEngine(FakeCardReader(), FakeHostClient())
         engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
