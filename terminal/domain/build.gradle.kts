@@ -1,3 +1,5 @@
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+
 plugins {
     kotlin("jvm")
     `java-library`
@@ -21,4 +23,9 @@ kotlin {
 
 tasks.test {
     useJUnitPlatform()
+    // Prints why a test failed. The stack trace is in the HTML report.
+    testLogging {
+        exceptionFormat = TestExceptionFormat.FULL
+        showStackTraces = false
+    }
 }

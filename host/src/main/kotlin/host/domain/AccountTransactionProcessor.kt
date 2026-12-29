@@ -26,6 +26,7 @@ class AccountTransactionProcessor(private val accounts: AccountStore) : Transact
 
     /** STAN -> what a Financial Advice applied, so a repeated Advice can be re-acknowledged without re-applying it. */
     private data class AdviceRecord(val pan: String, val amount: Long)
+
     private val advicedByStan = mutableMapOf<String, AdviceRecord>()
 
     override fun process(request: TransactionRequest): TransactionResponse {

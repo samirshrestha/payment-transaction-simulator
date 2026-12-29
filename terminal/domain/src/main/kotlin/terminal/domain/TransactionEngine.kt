@@ -78,9 +78,15 @@ class TransactionEngine(private val cardReader: CardReader, private val hostClie
         if (!_state.compareAndSet(presented, TerminalState.Authorizing)) {
             return@coroutineScope CommandResult.ACCEPTED
         }
-        val response = hostClient.send(
-            HostRequest(type = type, stan = nextStan(), pan = pan, amount = amount),
-        )
+        val response = try {
+            hostClient.send(
+                HostRequest(type = type, stan = nextStan(), pan = pan, amount = amount),
+            )
+        } catch (_: RequestNotSentException) {
+            // Host never got it, so there is nothing to reverse. Any other failure may have reached Host
+            _state.value = TerminalState.ConnectionFailed
+            return@coroutineScope CommandResult.ACCEPTED
+        }
 
         _state.value = if (response.approved) TerminalState.Approved else TerminalState.Declined
         CommandResult.ACCEPTED
@@ -123,25 +129,22 @@ private val TerminalState.canReset: Boolean
         TerminalState.Cancelled,
         TerminalState.ConnectionFailed,
         TerminalState.Reversed,
-        TerminalState.ReversalFailed,
-        -> true
+        TerminalState.ReversalFailed -> true
 
+        // CardReadFailed is still an open transaction: it is left by retry() or cancel(), never dropped by reset
         TerminalState.Idle,
         is TerminalState.CardReading,
         is TerminalState.CardPresented,
         TerminalState.Authorizing,
         TerminalState.Reversing,
-        // Still an open transaction: it is left by retry() or cancel(), never dropped by reset
-        is TerminalState.CardReadFailed,
-        -> false
+        is TerminalState.CardReadFailed -> false
     }
 
 private val TerminalState.canCancel: Boolean
     get() = when (this) {
         is TerminalState.CardReading,
         is TerminalState.CardPresented,
-        is TerminalState.CardReadFailed,
-        -> true
+        is TerminalState.CardReadFailed -> true
 
         TerminalState.Idle,
         TerminalState.Authorizing,
@@ -151,6 +154,5 @@ private val TerminalState.canCancel: Boolean
         TerminalState.ConnectionFailed,
         TerminalState.Reversing,
         TerminalState.Reversed,
-        TerminalState.ReversalFailed,
-        -> false
+        TerminalState.ReversalFailed -> false
     }
