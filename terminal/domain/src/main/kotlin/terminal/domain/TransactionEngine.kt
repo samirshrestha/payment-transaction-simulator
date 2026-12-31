@@ -32,8 +32,11 @@ class TransactionEngine(private val cardReader: CardReader, private val hostClie
     }
 
     /**
-     * Runs one transaction from card read to Host's answer, unless [cancel] ends it before anything is sent.
-     * [amount] is in cents.
+     * Runs one transaction from card read to its outcome, unless [cancel] ends it before anything is sent.
+     * A request that may have reached Host but gets no answer is reversed. [amount] is in cents.
+     *
+     * If the caller is cancelled before the request is sent, the transaction ends in Cancelled. After that it
+     * runs to its outcome first, which can take 25 seconds, and [state] has the result.
      *
      * @return [CommandResult.ACCEPTED] if the transaction was started, however it turned out, including cancelled.
      * [CommandResult.BUSY] without touching anything unless the engine is Idle.

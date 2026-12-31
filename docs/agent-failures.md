@@ -11,6 +11,16 @@ same problem.
 - **Guardrail added:**
 - **Did it work:**
 
+## 2027-01-01: checked a step with only one test class
+
+- **What went wrong:** while pairing on [#14](https://github.com/samirshrestha/payment-transaction-simulator/issues/14),
+  the agent tried a step, and asked for it to be checked, with `TransactionEngineTest` only. The new
+  Host Timeout had broken a Lincheck test in another class: Lincheck took the timer's thread for a hang.
+- **Who caught it:** the agent, running the whole module before proposing the commit.
+- **Guardrail added:** none in the project. For the rest of #14, the check before each commit ran the
+  whole module.
+- **Did it work:** not yet tested.
+
 ## 2026-12-24: gave a check command that did not exist
 
 - **What went wrong:** while pairing on [#12](https://github.com/samirshrestha/payment-transaction-simulator/issues/12),
@@ -42,7 +52,8 @@ same problem.
   taken out. The test itself is tracked in
   [#48](https://github.com/samirshrestha/payment-transaction-simulator/issues/48).
 - **Did it work:** yes, on 2026-12-26. A new Lincheck test for cancel racing the send still passed
-  with its check removed, so it was not added. A single-threaded test covers that check.
+  with its check removed, so it was not added. A single-threaded test covers that check. On 2027-01-01
+  the `reset()` test itself was reworked in #14, and seen to fail with the race put back.
 
 ## 2026-12-19: the new reviewer missed the bug it was written for
 

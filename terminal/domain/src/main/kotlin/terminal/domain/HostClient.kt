@@ -11,7 +11,10 @@ data class ReversalRequest(val stan: String, val pan: String, val amount: Long, 
 
 data class HostResponse(val approved: Boolean)
 
-/** The Terminal's link to Host. */
+/**
+ * The Terminal's link to Host. Both calls must stop waiting when their coroutine is cancelled: that is how
+ * the engine enforces its time limits, so a call that carries on would hold the transaction open.
+ */
 interface HostClient {
     /**
      * Sends [request] and suspends until Host answers.
