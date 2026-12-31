@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.seconds
 
 /** Drives one transaction at a time through its lifecycle. The only writer of [state]. */
 class TransactionEngine(private val cardReader: CardReader, private val hostClient: HostClient) {
@@ -17,6 +19,9 @@ class TransactionEngine(private val cardReader: CardReader, private val hostClie
     private companion object {
         /** In cents. The upper limit is the 12 digits of ISO 8583 field 4. */
         val ALLOWED_AMOUNTS = 1L..999_999_999_999L
+
+        /** How long Host has to answer before the request is reversed. */
+        val HOST_TIMEOUT = 10.seconds
     }
 
     /**
@@ -78,18 +83,33 @@ class TransactionEngine(private val cardReader: CardReader, private val hostClie
         if (!_state.compareAndSet(presented, TerminalState.Authorizing)) {
             return@coroutineScope CommandResult.ACCEPTED
         }
+        authorize(HostRequest(type = type, stan = nextStan(), pan = pan, amount = amount))
+        CommandResult.ACCEPTED
+    }
+
+    /** Sends [request] and settles the transaction on Host's answer, reversing it if there isn't one. */
+    private suspend fun authorize(request: HostRequest) {
         val response = try {
-            hostClient.send(
-                HostRequest(type = type, stan = nextStan(), pan = pan, amount = amount),
-            )
+            withTimeoutOrNull(HOST_TIMEOUT) { hostClient.send(request) }
         } catch (_: RequestNotSentException) {
             // Host never got it, so there is nothing to reverse. Any other failure may have reached Host
             _state.value = TerminalState.ConnectionFailed
-            return@coroutineScope CommandResult.ACCEPTED
+            return
         }
+        if (response == null) {
+            reverse(request)
+        } else {
+            _state.value = if (response.approved) TerminalState.Approved else TerminalState.Declined
+        }
+    }
 
-        _state.value = if (response.approved) TerminalState.Approved else TerminalState.Declined
-        CommandResult.ACCEPTED
+    /** Undoes [request], which Host may or may not have acted on. */
+    private suspend fun reverse(request: HostRequest) {
+        _state.value = TerminalState.Reversing
+        hostClient.sendReversal(
+            ReversalRequest(stan = request.stan, pan = request.pan, amount = request.amount, repeat = false),
+        )
+        _state.value = TerminalState.Reversed
     }
 
     /** The card's PAN, or null if the card couldn't be read. */

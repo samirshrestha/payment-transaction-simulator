@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -26,6 +27,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TransactionEngineTest {
@@ -111,6 +113,37 @@ class TransactionEngineTest {
         runCatching { engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION) }
 
         assertNotEquals(TerminalState.ConnectionFailed, engine.state.value)
+    }
+
+    @Test
+    fun `no answer within the Host Timeout moves to Reversing`() = runTest {
+        val hostClient = FakeHostClient().apply {
+            respond = { awaitCancellation() }
+            acknowledge = { awaitCancellation() }
+        }
+        val engine = TransactionEngine(FakeCardReader(), hostClient)
+        backgroundScope.launch { engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION) }
+
+        advanceTimeBy(10_000.milliseconds)
+        assertEquals(TerminalState.Authorizing, engine.state.value)
+
+        runCurrent()
+        assertEquals(TerminalState.Reversing, engine.state.value)
+    }
+
+    @Test
+    fun `an acknowledged Reversal ends in Reversed and carries the original STAN`() = runTest(timeout = 5.seconds) {
+        val hostClient = FakeHostClient().apply { respond = { awaitCancellation() } }
+        val engine = TransactionEngine(FakeCardReader(), hostClient)
+
+        val result = engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
+
+        assertEquals(CommandResult.ACCEPTED, result)
+        assertEquals(TerminalState.Reversed, engine.state.value)
+        assertEquals(
+            listOf(ReversalRequest(stan = "000001", pan = "4111111111111111", amount = 1_000, repeat = false)),
+            hostClient.reversals,
+        )
     }
 
     @Test

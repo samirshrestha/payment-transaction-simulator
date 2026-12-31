@@ -18,13 +18,24 @@ class FakeCardReader : CardReader {
     override suspend fun readCard(): CardData = onRead()
 }
 
-/** Approves unless a test replaces [respond]. Records every request it is given. */
+/**
+ * Approves unless a test replaces [respond], and acknowledges Reversals unless it replaces [acknowledge].
+ * Records every request it is given.
+ */
 class FakeHostClient : HostClient {
     val requests = mutableListOf<HostRequest>()
     var respond: suspend (HostRequest) -> HostResponse = { HostResponse(approved = true) }
 
+    val reversals = mutableListOf<ReversalRequest>()
+    var acknowledge: suspend (ReversalRequest) -> Unit = {}
+
     override suspend fun send(request: HostRequest): HostResponse {
         requests += request
         return respond(request)
+    }
+
+    override suspend fun sendReversal(request: ReversalRequest) {
+        reversals += request
+        acknowledge(request)
     }
 }
