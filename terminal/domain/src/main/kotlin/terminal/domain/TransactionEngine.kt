@@ -1,12 +1,19 @@
 package terminal.domain
 
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.seconds
 
 /** Drives one transaction at a time through its lifecycle. The only writer of [state]. */
 class TransactionEngine(private val cardReader: CardReader, private val hostClient: HostClient) {
@@ -17,11 +24,21 @@ class TransactionEngine(private val cardReader: CardReader, private val hostClie
     private companion object {
         /** In cents. The upper limit is the 12 digits of ISO 8583 field 4. */
         val ALLOWED_AMOUNTS = 1L..999_999_999_999L
+
+        /** How long Host has to answer before the request is reversed. */
+        val HOST_TIMEOUT = 10.seconds
+
+        /** From the start of one attempt to the start of the next. Also how long each attempt has to succeed. */
+        val RETRY_INTERVAL = 5.seconds
+        const val MAX_ATTEMPTS = 3
     }
 
     /**
-     * Runs one transaction from card read to Host's answer, unless [cancel] ends it before anything is sent.
-     * [amount] is in cents.
+     * Runs one transaction from card read to its outcome, unless [cancel] ends it before anything is sent.
+     * A request that may have reached Host but gets no answer is reversed. [amount] is in cents.
+     *
+     * If the caller is cancelled before the request is sent, the transaction ends in Cancelled. After that it
+     * runs to its outcome first, which can take 25 seconds, and [state] has the result.
      *
      * @return [CommandResult.ACCEPTED] if the transaction was started, however it turned out, including cancelled.
      * [CommandResult.BUSY] without touching anything unless the engine is Idle.
@@ -74,22 +91,73 @@ class TransactionEngine(private val cardReader: CardReader, private val hostClie
         // From here each move only happens if cancel() hasn't got in first
         val presented = TerminalState.CardPresented()
         if (!_state.compareAndSet(reading, presented)) return@coroutineScope CommandResult.ACCEPTED
+        // The last chance to stop for a cancelled caller: NonCancellable below hides it from the send
+        if (!isActive) {
+            _state.compareAndSet(presented, TerminalState.Cancelled)
+            ensureActive()
+        }
         // The point of no return
         if (!_state.compareAndSet(presented, TerminalState.Authorizing)) {
             return@coroutineScope CommandResult.ACCEPTED
         }
-        val response = try {
-            hostClient.send(
-                HostRequest(type = type, stan = nextStan(), pan = pan, amount = amount),
-            )
-        } catch (_: RequestNotSentException) {
-            // Host never got it, so there is nothing to reverse. Any other failure may have reached Host
-            _state.value = TerminalState.ConnectionFailed
-            return@coroutineScope CommandResult.ACCEPTED
+        // Host may act on the request from here on, so a cancelled caller can't abandon it
+        withContext(NonCancellable) {
+            authorize(HostRequest(type = type, stan = nextStan(), pan = pan, amount = amount))
         }
-
-        _state.value = if (response.approved) TerminalState.Approved else TerminalState.Declined
         CommandResult.ACCEPTED
+    }
+
+    /** Sends [request] and settles the transaction on Host's answer, reversing it if there isn't one. */
+    private suspend fun authorize(request: HostRequest) {
+        val response = try {
+            withTimeoutOrNull(HOST_TIMEOUT) { hostClient.send(request) }
+        } catch (_: RequestNotSentException) {
+            // Host never got it, so there is nothing to reverse.
+            _state.value = TerminalState.ConnectionFailed
+            return
+        } catch (_: Exception) {
+            // Any other failure may have reached Host
+            null
+        }
+        if (response == null) {
+            reverse(request)
+        } else {
+            _state.value = if (response.approved) TerminalState.Approved else TerminalState.Declined
+        }
+    }
+
+    /** Undoes [request], which Host may or may not have acted on. */
+    private suspend fun reverse(request: HostRequest) {
+        _state.value = TerminalState.Reversing
+        val acknowledged = sendWithRetry { repeat ->
+            hostClient.sendReversal(
+                ReversalRequest(stan = request.stan, pan = request.pan, amount = request.amount, repeat = repeat),
+            )
+        }
+        _state.value = if (acknowledged) TerminalState.Reversed else TerminalState.ReversalFailed
+    }
+
+    /**
+     * Calls [send] until it returns, starting an attempt every [RETRY_INTERVAL], at most [MAX_ATTEMPTS] times.
+     * [send] is told whether the attempt is a repeat.
+     *
+     * @return whether any attempt succeeded.
+     */
+    private suspend fun sendWithRetry(send: suspend (repeat: Boolean) -> Unit): Boolean {
+        for (attempt in 1..MAX_ATTEMPTS) {
+            val succeeded = withTimeoutOrNull(RETRY_INTERVAL) {
+                try {
+                    send(attempt > 1)
+                    true
+                } catch (_: Exception) {
+                    // Failed early, so wait out the interval, unless this was the last attempt
+                    if (attempt < MAX_ATTEMPTS) awaitCancellation()
+                    false
+                }
+            }
+            if (succeeded == true) return true
+        }
+        return false
     }
 
     /** The card's PAN, or null if the card couldn't be read. */

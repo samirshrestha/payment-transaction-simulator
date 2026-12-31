@@ -47,12 +47,14 @@ class TransactionEngineConcurrencyTest {
         var reads = 0
         val reader = object : CardReader {
             override suspend fun readCard(): CardData {
-                if (reads++ == 0) return TEST_CARD
+                if (reads++ == 0) throw CardReadException("First tap fails")
                 awaitCancellation()
             }
         }
         val engine = TransactionEngine(reader, FakeHostClient())
+        // Finishes without calling Host: Lincheck takes the Host Timeout's timer thread for a hang
         runBlocking { engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION) }
+        engine.cancel()
 
         val doneButton = thread { engine.reset() }
         val autoTimeout = thread {
