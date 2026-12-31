@@ -2,6 +2,7 @@ package terminal.domain
 
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +23,10 @@ class TransactionEngine(private val cardReader: CardReader, private val hostClie
 
         /** How long Host has to answer before the request is reversed. */
         val HOST_TIMEOUT = 10.seconds
+
+        /** From the start of one attempt to the start of the next. Also how long each attempt has to succeed. */
+        val RETRY_INTERVAL = 5.seconds
+        const val MAX_ATTEMPTS = 3
     }
 
     /**
@@ -109,10 +114,35 @@ class TransactionEngine(private val cardReader: CardReader, private val hostClie
     /** Undoes [request], which Host may or may not have acted on. */
     private suspend fun reverse(request: HostRequest) {
         _state.value = TerminalState.Reversing
-        hostClient.sendReversal(
-            ReversalRequest(stan = request.stan, pan = request.pan, amount = request.amount, repeat = false),
-        )
-        _state.value = TerminalState.Reversed
+        val acknowledged = sendWithRetry { repeat ->
+            hostClient.sendReversal(
+                ReversalRequest(stan = request.stan, pan = request.pan, amount = request.amount, repeat = repeat),
+            )
+        }
+        _state.value = if (acknowledged) TerminalState.Reversed else TerminalState.ReversalFailed
+    }
+
+    /**
+     * Calls [send] until it returns, starting an attempt every [RETRY_INTERVAL], at most [MAX_ATTEMPTS] times.
+     * [send] is told whether the attempt is a repeat.
+     *
+     * @return whether any attempt succeeded.
+     */
+    private suspend fun sendWithRetry(send: suspend (repeat: Boolean) -> Unit): Boolean {
+        for (attempt in 1..MAX_ATTEMPTS) {
+            val succeeded = withTimeoutOrNull(RETRY_INTERVAL) {
+                try {
+                    send(attempt > 1)
+                    true
+                } catch (_: Exception) {
+                    // Failed early, so wait out the interval, unless this was the last attempt
+                    if (attempt < MAX_ATTEMPTS) awaitCancellation()
+                    false
+                }
+            }
+            if (succeeded == true) return true
+        }
+        return false
     }
 
     /** The card's PAN, or null if the card couldn't be read. */

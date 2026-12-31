@@ -25,7 +25,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
-import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -147,6 +146,60 @@ class TransactionEngineTest {
             listOf(ReversalRequest(stan = "000001", pan = "4111111111111111", amount = 1_000, repeat = false)),
             hostClient.reversals,
         )
+    }
+
+    @Test
+    fun `an unanswered Reversal is tried three times, five seconds apart`() = runTest(timeout = 5.seconds) {
+        val attempts = mutableListOf<Pair<Long, ReversalRequest>>()
+        val hostClient = FakeHostClient().apply {
+            respond = { awaitCancellation() }
+            acknowledge = {
+                attempts += currentTime to it
+                awaitCancellation()
+            }
+        }
+        val engine = TransactionEngine(FakeCardReader(), hostClient)
+
+        engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
+
+        val first = ReversalRequest(stan = "000001", pan = "4111111111111111", amount = 1_000, repeat = false)
+        val retry = first.copy(repeat = true)
+        assertEquals(listOf(10_000L to first, 15_000L to retry, 20_000L to retry), attempts)
+        assertEquals(TerminalState.ReversalFailed, engine.state.value)
+        assertEquals(25_000, currentTime)
+    }
+
+    @Test
+    fun `a Reversal that fails at once still waits five seconds before each retry`() = runTest {
+        val attemptTimes = mutableListOf<Long>()
+        val hostClient = FakeHostClient().apply {
+            respond = { throw IOException("Connection reset while waiting for Host") }
+            acknowledge = {
+                attemptTimes += currentTime
+                throw RequestNotSentException("Connection refused")
+            }
+        }
+        val engine = TransactionEngine(FakeCardReader(), hostClient)
+
+        engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
+
+        assertEquals(listOf(0L, 5_000L, 10_000L), attemptTimes)
+        assertEquals(TerminalState.ReversalFailed, engine.state.value)
+        assertEquals(10_000, currentTime, "nothing is left to wait for after the last attempt")
+    }
+
+    @Test
+    fun `a retry that is acknowledged ends in Reversed and stops retrying`() = runTest {
+        val hostClient = FakeHostClient().apply {
+            respond = { throw IOException("Connection reset while waiting for Host") }
+            acknowledge = { if (!it.repeat) throw IOException("Connection reset again") }
+        }
+        val engine = TransactionEngine(FakeCardReader(), hostClient)
+
+        engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
+
+        assertEquals(TerminalState.Reversed, engine.state.value)
+        assertEquals(listOf(false, true), hostClient.reversals.map { it.repeat })
     }
 
     @Test
