@@ -92,9 +92,12 @@ class TransactionEngine(private val cardReader: CardReader, private val hostClie
         val response = try {
             withTimeoutOrNull(HOST_TIMEOUT) { hostClient.send(request) }
         } catch (_: RequestNotSentException) {
-            // Host never got it, so there is nothing to reverse. Any other failure may have reached Host
+            // Host never got it, so there is nothing to reverse.
             _state.value = TerminalState.ConnectionFailed
             return
+        } catch (_: Exception) {
+            // Any other failure may have reached Host
+            null
         }
         if (response == null) {
             reverse(request)

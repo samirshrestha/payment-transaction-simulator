@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -103,16 +104,18 @@ class TransactionEngineTest {
     }
 
     @Test
-    fun `a link that drops after sending does not end in ConnectionFailed`() = runTest {
+    fun `a link that drops after sending is reversed without waiting for the Host Timeout`() = runTest {
         val hostClient = FakeHostClient().apply {
             respond = { throw IOException("Connection reset while waiting for Host") }
         }
         val engine = TransactionEngine(FakeCardReader(), hostClient)
 
-        // How this failure is handled is up to #14. It must only not be reported as never sent
-        runCatching { engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION) }
+        val result = engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
 
-        assertNotEquals(TerminalState.ConnectionFailed, engine.state.value)
+        assertEquals(CommandResult.ACCEPTED, result)
+        assertEquals(TerminalState.Reversed, engine.state.value)
+        assertEquals("000001", hostClient.reversals.single().stan)
+        assertEquals(0, currentTime)
     }
 
     @Test
