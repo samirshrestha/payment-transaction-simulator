@@ -583,6 +583,40 @@ class TransactionEngineTest {
     }
 
     @Test
+    fun `cancelling the caller after sending still applies Host's answer`() = runTest {
+        val hostResponse = CompletableDeferred<HostResponse>()
+        val hostClient = FakeHostClient().apply { respond = { hostResponse.await() } }
+        val engine = TransactionEngine(FakeCardReader(), hostClient)
+        val transactionJob = launch { engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION) }
+        runCurrent()
+
+        transactionJob.cancel()
+        runCurrent()
+        assertEquals(TerminalState.Authorizing, engine.state.value)
+
+        hostResponse.complete(HostResponse(approved = true))
+        transactionJob.join()
+        assertEquals(TerminalState.Approved, engine.state.value)
+        assertEquals(emptyList(), hostClient.reversals)
+    }
+
+    @Test
+    fun `cancelling the caller after sending still reverses an unanswered request`() = runTest {
+        val hostClient = FakeHostClient().apply {
+            respond = { awaitCancellation() }
+            acknowledge = { if (!it.repeat) awaitCancellation() }
+        }
+        val engine = TransactionEngine(FakeCardReader(), hostClient)
+        val transactionJob = launch { engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION) }
+        runCurrent()
+
+        transactionJob.cancelAndJoin()
+
+        assertEquals(TerminalState.Reversed, engine.state.value)
+        assertEquals(15_000, currentTime, "the Host Timeout and one retry interval")
+    }
+
+    @Test
     fun `an unexpected reader error ends in Cancelled and still reaches the caller`() = runTest {
         val cardReader = FakeCardReader().apply { onRead = { error("Reader hardware fault") } }
         val engine = TransactionEngine(cardReader, FakeHostClient())

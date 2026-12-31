@@ -1,6 +1,7 @@
 package terminal.domain
 
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
@@ -8,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.seconds
 
@@ -88,7 +90,10 @@ class TransactionEngine(private val cardReader: CardReader, private val hostClie
         if (!_state.compareAndSet(presented, TerminalState.Authorizing)) {
             return@coroutineScope CommandResult.ACCEPTED
         }
-        authorize(HostRequest(type = type, stan = nextStan(), pan = pan, amount = amount))
+        // Host may act on the request from here on, so a cancelled caller can't abandon it
+        withContext(NonCancellable) {
+            authorize(HostRequest(type = type, stan = nextStan(), pan = pan, amount = amount))
+        }
         CommandResult.ACCEPTED
     }
 
