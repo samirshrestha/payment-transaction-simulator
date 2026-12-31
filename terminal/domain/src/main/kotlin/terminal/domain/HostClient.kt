@@ -19,7 +19,11 @@ interface HostClient {
     /**
      * Sends [request] and suspends until Host answers.
      *
-     * @throws RequestNotSentException only if it is certain that Host can't have received the request.
+     * Connecting needs its own time limit, well under the engine's 10 second Host Timeout. Otherwise a Host that
+     * can't be reached looks like one that didn't answer, and the engine reverses a request that was never sent.
+     *
+     * @throws RequestNotSentException only if it is certain that Host can't have received the request, including
+     * when connecting takes too long.
      * If any of it may have been sent, throw something else: Host may have acted on it.
      */
     suspend fun send(request: HostRequest): HostResponse

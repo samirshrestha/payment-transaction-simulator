@@ -5,10 +5,12 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.seconds
@@ -89,6 +91,11 @@ class TransactionEngine(private val cardReader: CardReader, private val hostClie
         // From here each move only happens if cancel() hasn't got in first
         val presented = TerminalState.CardPresented()
         if (!_state.compareAndSet(reading, presented)) return@coroutineScope CommandResult.ACCEPTED
+        // The last chance to stop for a cancelled caller: NonCancellable below hides it from the send
+        if (!isActive) {
+            _state.compareAndSet(presented, TerminalState.Cancelled)
+            ensureActive()
+        }
         // The point of no return
         if (!_state.compareAndSet(presented, TerminalState.Authorizing)) {
             return@coroutineScope CommandResult.ACCEPTED

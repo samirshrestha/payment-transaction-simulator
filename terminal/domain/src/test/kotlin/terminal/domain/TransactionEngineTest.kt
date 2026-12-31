@@ -617,6 +617,23 @@ class TransactionEngineTest {
     }
 
     @Test
+    fun `cancelling the caller just after the card is read ends in Cancelled without sending anything`() = runTest {
+        val hostClient = FakeHostClient()
+        val engine = TransactionEngine(FakeCardReader(), hostClient)
+        val transactionJob = launch { engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION) }
+        // Unconfined, so this runs as soon as the state changes, before the engine takes its next step
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            engine.state.first { it is TerminalState.CardPresented }
+            transactionJob.cancel()
+        }
+
+        transactionJob.join()
+
+        assertEquals(TerminalState.Cancelled, engine.state.value)
+        assertEquals(emptyList(), hostClient.requests)
+    }
+
+    @Test
     fun `an unexpected reader error ends in Cancelled and still reaches the caller`() = runTest {
         val cardReader = FakeCardReader().apply { onRead = { error("Reader hardware fault") } }
         val engine = TransactionEngine(cardReader, FakeHostClient())
