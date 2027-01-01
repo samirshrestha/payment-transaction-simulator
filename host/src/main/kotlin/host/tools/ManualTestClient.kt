@@ -10,10 +10,18 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.IOException
 import java.net.SocketTimeoutException
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import javax.net.ssl.SSLSocket
 
 private const val DEFAULT_HOST = "localhost"
 private const val DEFAULT_PORT = 8583
+
+private val TRANSMISSION_TIME_FORMAT = DateTimeFormatter.ofPattern("MMddHHmmss").withZone(ZoneOffset.UTC)
+
+/** [instant] as ISO 8583 DE 7. */
+internal fun transmissionTime(instant: Instant): String = TRANSMISSION_TIME_FORMAT.format(instant)
 
 /**
  * Interactive CLI for exercising a running Host server without a Terminal -- see #39. Reuses
@@ -128,6 +136,7 @@ fun main(args: Array<String>) {
                         val request = TransactionRequest(
                             type = command.type,
                             stan = command.stan,
+                            transmittedAt = transmissionTime(Instant.now()),
                             pan = command.pan,
                             amount = command.amount,
                             advice = command.advice,

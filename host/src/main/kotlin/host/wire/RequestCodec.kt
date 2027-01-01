@@ -3,10 +3,11 @@ package host.wire
 import host.domain.TransactionRequest
 import java.nio.charset.StandardCharsets.US_ASCII
 
-/** Translates between wire bytes and [TransactionRequest]: MTI + DE2 (PAN, LLVAR) + DE4 (amount) + DE11 (STAN). */
+/** Translates between wire bytes and [TransactionRequest]: MTI + DE2 (PAN, LLVAR) + DE4 (amount) + DE7 (time sent) + DE11 (STAN). */
 object RequestCodec {
     private const val DE_2_PAN = 2
     private const val DE_4_AMOUNT = 4
+    private const val DE_7_TRANSMITTED_AT = 7
     private const val DE_11_STAN = 11
 
     private const val MTI_LENGTH = 4
@@ -14,6 +15,7 @@ object RequestCodec {
     private const val PAN_LENGTH_PREFIX_LENGTH = 2
     private const val PAN_MAX_LENGTH = 99 // largest value the 2-digit LLVAR prefix can express
     private const val AMOUNT_FIELD_LENGTH = 12
+    private const val TRANSMITTED_AT_FIELD_LENGTH = 10
     private const val STAN_FIELD_LENGTH = 6
 
     private const val BITMAP_OFFSET = MTI_LENGTH
@@ -42,7 +44,7 @@ object RequestCodec {
         }
 
         val mti = Mti.request(request.type, request.advice, request.repeat)
-        val bitmap = Bitmap.of(DE_2_PAN, DE_4_AMOUNT, DE_11_STAN)
+        val bitmap = Bitmap.of(DE_2_PAN, DE_4_AMOUNT, DE_7_TRANSMITTED_AT, DE_11_STAN)
         val panField = request.pan.length.toString().padStart(PAN_LENGTH_PREFIX_LENGTH, '0') + request.pan
         val amountField = request.amount.toString().padStart(AMOUNT_FIELD_LENGTH, '0')
         val stanField = request.stan.padStart(STAN_FIELD_LENGTH, '0')
@@ -51,6 +53,7 @@ object RequestCodec {
             bitmap.toBytes() +
             panField.toByteArray(US_ASCII) +
             amountField.toByteArray(US_ASCII) +
+            request.transmittedAt.toByteArray(US_ASCII) +
             stanField.toByteArray(US_ASCII)
     }
 
@@ -66,7 +69,9 @@ object RequestCodec {
             "Expected request MTI ${Mti.request(type, advice, repeat)} for $type, but got $mti"
         }
         val bitmap = Bitmap.decode(bytes.copyOfRange(BITMAP_OFFSET, PAN_LENGTH_PREFIX_OFFSET))
-        require(bitmap == Bitmap.of(DE_2_PAN, DE_4_AMOUNT, DE_11_STAN)) { "Unexpected fields found in bitmap $bitmap" }
+        require(bitmap == Bitmap.of(DE_2_PAN, DE_4_AMOUNT, DE_7_TRANSMITTED_AT, DE_11_STAN)) {
+            "Unexpected fields found in bitmap $bitmap"
+        }
 
         val panLengthPrefix = String(bytes, PAN_LENGTH_PREFIX_OFFSET, PAN_LENGTH_PREFIX_LENGTH, US_ASCII)
         requireAsciiDigits(panLengthPrefix, "PAN length prefix")
@@ -76,7 +81,8 @@ object RequestCodec {
         }
         val panOffset = PAN_LENGTH_PREFIX_OFFSET + PAN_LENGTH_PREFIX_LENGTH
         val amountOffset = panOffset + panLength
-        val stanOffset = amountOffset + AMOUNT_FIELD_LENGTH
+        val transmittedAtOffset = amountOffset + AMOUNT_FIELD_LENGTH
+        val stanOffset = transmittedAtOffset + TRANSMITTED_AT_FIELD_LENGTH
         val expectedLength = stanOffset + STAN_FIELD_LENGTH
         require(bytes.size == expectedLength) {
             "Request must be exactly $expectedLength bytes for PAN length $panLength, was ${bytes.size}"
@@ -88,13 +94,14 @@ object RequestCodec {
         val amountField = String(bytes, amountOffset, AMOUNT_FIELD_LENGTH, US_ASCII)
         requireAsciiDigits(amountField, "Amount")
         val amount = amountField.toLong()
-
+        val transmittedAt = String(bytes, transmittedAtOffset, TRANSMITTED_AT_FIELD_LENGTH, US_ASCII)
         val stan = String(bytes, stanOffset, STAN_FIELD_LENGTH, US_ASCII)
         requireAsciiDigits(stan, "STAN")
 
         return TransactionRequest(
             type = type,
             stan = stan,
+            transmittedAt = transmittedAt,
             pan = pan,
             amount = amount,
             advice = advice,

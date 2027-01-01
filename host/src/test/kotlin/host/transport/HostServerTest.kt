@@ -28,6 +28,7 @@ class HostServerTest {
                 val request = TransactionRequest(
                     type = TransactionType.AUTHORIZATION,
                     stan = "000007",
+                    transmittedAt = "0102153045",
                     pan = "4111111111111111",
                     amount = 5000L,
                 )
@@ -61,11 +62,12 @@ class HostServerTest {
                 val output = DataOutputStream(badConnection.getOutputStream())
 
                 val malformedMti = "0110".toByteArray(Charsets.US_ASCII)
-                val bitmap = byteArrayOf(0x50, 0x20, 0, 0, 0, 0, 0, 0) // DE2, DE4, DE11 present
+                val bitmap = byteArrayOf(0x52, 0x20, 0, 0, 0, 0, 0, 0) // DE2, DE4, DE7, DE11 present
                 val pan = "164111111111111111".toByteArray(Charsets.US_ASCII)
                 val amount = "000000005000".toByteArray(Charsets.US_ASCII)
+                val transmittedAt = "0102153045".toByteArray(Charsets.US_ASCII)
                 val stan = "000007".toByteArray(Charsets.US_ASCII)
-                val malformedRequest = malformedMti + bitmap + pan + amount + stan
+                val malformedRequest = malformedMti + bitmap + pan + amount + transmittedAt + stan
 
                 output.writeShort(malformedRequest.size)
                 output.write(malformedRequest)
@@ -84,6 +86,7 @@ class HostServerTest {
                 val request = TransactionRequest(
                     type = TransactionType.AUTHORIZATION,
                     stan = "000008",
+                    transmittedAt = "0102153045",
                     pan = "4111111111111111",
                     amount = 5000L,
                 )
@@ -131,6 +134,7 @@ class HostServerTest {
                 val request = TransactionRequest(
                     type = TransactionType.AUTHORIZATION,
                     stan = "000009",
+                    transmittedAt = "0102153045",
                     pan = "4111111111111111",
                     amount = 5000L,
                 )
