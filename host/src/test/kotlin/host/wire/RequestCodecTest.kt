@@ -79,6 +79,59 @@ class RequestCodecTest {
     }
 
     @Test
+    fun `refuses to encode a transmission date and time that isn't real`() {
+        val request = TransactionRequest(
+            type = TransactionType.FINANCIAL,
+            stan = "000042",
+            transmittedAt = "0102153045",
+            pan = "4111111111111111",
+            amount = 500L,
+        )
+
+        for (invalid in listOf("010215304", "01021530456", "01021530AB", "1301153045", "0230153045", "0102240000")) {
+            assertFailsWith<IllegalArgumentException>("'$invalid' should be refused") {
+                RequestCodec.encode(request.copy(transmittedAt = invalid))
+            }
+        }
+    }
+
+    @Test
+    fun `refuses to decode a transmission date and time that isn't real`() {
+        val mti = "0200".toByteArray(Charsets.US_ASCII)
+        val bitmap = byteArrayOf(0x52, 0x20, 0, 0, 0, 0, 0, 0) // DE2, DE4, DE7, DE11 present
+        val panAndAmount = "164111111111111111000000000500".toByteArray(Charsets.US_ASCII)
+        val stan = "000042".toByteArray(Charsets.US_ASCII)
+
+        for (invalid in listOf("01021530AB", "1301153045", "0230153045", "0102240000")) {
+            val message = mti + bitmap + panAndAmount + invalid.toByteArray(Charsets.US_ASCII) + stan
+            assertFailsWith<IllegalArgumentException>("'$invalid' should be refused") { RequestCodec.decode(message) }
+        }
+    }
+
+    @Test
+    fun `refuses to decode a request without a transmission date and time`() {
+        val mti = "0200".toByteArray(Charsets.US_ASCII)
+        val bitmap = byteArrayOf(0x50, 0x20, 0, 0, 0, 0, 0, 0) // DE2, DE4, DE11 present
+        val panAndAmount = "164111111111111111000000000500".toByteArray(Charsets.US_ASCII)
+        val stan = "000042".toByteArray(Charsets.US_ASCII)
+
+        assertFailsWith<IllegalArgumentException> { RequestCodec.decode(mti + bitmap + panAndAmount + stan) }
+    }
+
+    @Test
+    fun `accepts 29 February as a transmission date`() {
+        val request = TransactionRequest(
+            type = TransactionType.FINANCIAL,
+            stan = "000042",
+            transmittedAt = "0229153045",
+            pan = "4111111111111111",
+            amount = 500L,
+        )
+
+        assertEquals(request, RequestCodec.decode(RequestCodec.encode(request)))
+    }
+
+    @Test
     fun `refuses to encode a STAN that doesn't fit the fixed 6-digit field`() {
         val request = TransactionRequest(
             type = TransactionType.AUTHORIZATION,

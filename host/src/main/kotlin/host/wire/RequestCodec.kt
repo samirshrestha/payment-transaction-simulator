@@ -2,6 +2,10 @@ package host.wire
 
 import host.domain.TransactionRequest
 import java.nio.charset.StandardCharsets.US_ASCII
+import java.time.DateTimeException
+import java.time.MonthDay
+import java.time.format.DateTimeFormatter
+import java.time.format.ResolverStyle
 
 /** Translates between wire bytes and [TransactionRequest]: MTI + DE2 (PAN, LLVAR) + DE4 (amount) + DE7 (time sent) + DE11 (STAN). */
 object RequestCodec {
@@ -21,6 +25,19 @@ object RequestCodec {
     private const val BITMAP_OFFSET = MTI_LENGTH
     private const val PAN_LENGTH_PREFIX_OFFSET = BITMAP_OFFSET + BITMAP_LENGTH
     private const val MIN_MESSAGE_LENGTH = PAN_LENGTH_PREFIX_OFFSET + PAN_LENGTH_PREFIX_LENGTH
+    private val TRANSMITTED_AT_FORMATTER =
+        DateTimeFormatter.ofPattern("MMddHHmmss").withResolverStyle(ResolverStyle.STRICT)
+
+    /** DE 7 has no year, so 29 February is always accepted. */
+    private fun requireTransmissionTime(value: String) {
+        val isReal = try {
+            MonthDay.from(TRANSMITTED_AT_FORMATTER.parse(value))
+            true
+        } catch (_: DateTimeException) {
+            false
+        }
+        require(isReal) { "Transmission date and time (DE7) must be a real MMDDhhmmss value, was '$value'" }
+    }
 
     private fun requireAsciiDigits(value: String, field: String) {
         require(
@@ -33,6 +50,7 @@ object RequestCodec {
     fun encode(request: TransactionRequest): ByteArray {
         requireAsciiDigits(request.pan, "PAN")
         requireAsciiDigits(request.stan, "STAN")
+        requireTransmissionTime(request.transmittedAt)
         require(request.pan.length <= PAN_MAX_LENGTH) {
             "PAN must fit the 2-digit LLVAR length prefix (DE2), was ${request.pan.length} digits"
         }
@@ -95,6 +113,8 @@ object RequestCodec {
         requireAsciiDigits(amountField, "Amount")
         val amount = amountField.toLong()
         val transmittedAt = String(bytes, transmittedAtOffset, TRANSMITTED_AT_FIELD_LENGTH, US_ASCII)
+        requireTransmissionTime(transmittedAt)
+
         val stan = String(bytes, stanOffset, STAN_FIELD_LENGTH, US_ASCII)
         requireAsciiDigits(stan, "STAN")
 
