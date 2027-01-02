@@ -142,11 +142,15 @@ class TransactionEngine(
     /** Undoes [request], which Host may or may not have acted on. */
     private suspend fun reverse(request: HostRequest) {
         _state.value = TerminalState.Reversing
-        val acknowledged = sendWithRetry { repeat ->
-            hostClient.sendReversal(
-                ReversalRequest(stan = request.stan, pan = request.pan, amount = request.amount, repeat = repeat),
-            )
-        }
+        // Built once, so that every retry carries the time of the first attempt
+        val reversal = ReversalRequest(
+            stan = request.stan,
+            transmittedAt = clock.now(),
+            pan = request.pan,
+            amount = request.amount,
+            repeat = false,
+        )
+        val acknowledged = sendWithRetry { repeat -> hostClient.sendReversal(reversal.copy(repeat = repeat)) }
         _state.value = if (acknowledged) TerminalState.Reversed else TerminalState.ReversalFailed
     }
 

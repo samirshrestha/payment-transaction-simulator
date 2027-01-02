@@ -13,9 +13,16 @@ data class HostRequest(
 
 /**
  * Asks Host to undo the request it was sent under [stan]. [pan] and [amount] must match that request.
+ * [transmittedAt] is when the Reversal was first sent, so it stays the same on every retry.
  * [repeat] is ISO 8583's repeat indicator: false on the first attempt, true on every retry.
  */
-data class ReversalRequest(val stan: String, val pan: String, val amount: Long, val repeat: Boolean)
+data class ReversalRequest(
+    val stan: String,
+    val transmittedAt: Instant,
+    val pan: String,
+    val amount: Long,
+    val repeat: Boolean,
+)
 
 data class HostResponse(val approved: Boolean)
 

@@ -137,14 +137,22 @@ class TransactionEngineTest {
     @Test
     fun `an acknowledged Reversal ends in Reversed and carries the original STAN`() = runTest(timeout = 5.seconds) {
         val hostClient = FakeHostClient().apply { respond = { awaitCancellation() } }
-        val engine = TransactionEngine(FakeCardReader(), hostClient)
+        val engine = TransactionEngine(FakeCardReader(), hostClient, VirtualClock(testScheduler))
 
         val result = engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
 
         assertEquals(CommandResult.ACCEPTED, result)
         assertEquals(TerminalState.Reversed, engine.state.value)
         assertEquals(
-            listOf(ReversalRequest(stan = "000001", pan = "4111111111111111", amount = 1_000, repeat = false)),
+            listOf(
+                ReversalRequest(
+                    stan = "000001",
+                    transmittedAt = VirtualClock.START + 10.seconds,
+                    pan = "4111111111111111",
+                    amount = 1_000,
+                    repeat = false,
+                ),
+            ),
             hostClient.reversals,
         )
     }
@@ -159,15 +167,36 @@ class TransactionEngineTest {
                 awaitCancellation()
             }
         }
-        val engine = TransactionEngine(FakeCardReader(), hostClient)
+        val engine = TransactionEngine(FakeCardReader(), hostClient, VirtualClock(testScheduler))
 
         engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
 
-        val first = ReversalRequest(stan = "000001", pan = "4111111111111111", amount = 1_000, repeat = false)
+        val first = ReversalRequest(
+            stan = "000001",
+            transmittedAt = VirtualClock.START + 10.seconds,
+            pan = "4111111111111111",
+            amount = 1_000,
+            repeat = false,
+        )
         val retry = first.copy(repeat = true)
         assertEquals(listOf(10_000L to first, 15_000L to retry, 20_000L to retry), attempts)
         assertEquals(TerminalState.ReversalFailed, engine.state.value)
         assertEquals(25_000, currentTime)
+    }
+
+    @Test
+    fun `a Reversal carries its own time, and every retry repeats it`() = runTest(timeout = 5.seconds) {
+        val hostClient = FakeHostClient().apply {
+            respond = { awaitCancellation() }
+            acknowledge = { awaitCancellation() }
+        }
+        val engine = TransactionEngine(FakeCardReader(), hostClient, VirtualClock(testScheduler))
+
+        engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
+
+        assertEquals(VirtualClock.START, hostClient.requests.single().transmittedAt)
+        val reversalSentAt = VirtualClock.START + 10.seconds
+        assertEquals(List(3) { reversalSentAt }, hostClient.reversals.map { it.transmittedAt })
     }
 
     @Test
