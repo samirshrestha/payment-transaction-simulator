@@ -1,7 +1,15 @@
 package terminal.domain
 
-/** One request to Host. [amount] is in cents; [stan] is six digits. */
-data class HostRequest(val type: TransactionType, val stan: String, val pan: String, val amount: Long)
+import kotlin.time.Instant
+
+/** One request to Host. [amount] is in cents; [stan] is six digits; [transmittedAt] is when it was sent. */
+data class HostRequest(
+    val type: TransactionType,
+    val stan: String,
+    val transmittedAt: Instant,
+    val pan: String,
+    val amount: Long,
+)
 
 /**
  * Asks Host to undo the request it was sent under [stan]. [pan] and [amount] must match that request.

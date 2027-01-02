@@ -8,6 +8,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -275,9 +276,30 @@ class TransactionEngineTest {
     }
 
     @Test
+    fun `each request carries the time it was sent, not the time the transaction started`() = runTest {
+        val cardReader = FakeCardReader().apply {
+            onRead = {
+                delay(2.seconds)
+                TEST_CARD
+            }
+        }
+        val hostClient = FakeHostClient()
+        val engine = TransactionEngine(cardReader, hostClient, VirtualClock(testScheduler))
+
+        engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
+        engine.reset()
+        engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
+
+        assertEquals(
+            listOf(VirtualClock.START + 2.seconds, VirtualClock.START + 4.seconds),
+            hostClient.requests.map { it.transmittedAt },
+        )
+    }
+
+    @Test
     fun `host receives each transaction with its own STAN`() = runTest {
         val hostClient = FakeHostClient()
-        val engine = TransactionEngine(FakeCardReader(), hostClient)
+        val engine = TransactionEngine(FakeCardReader(), hostClient, VirtualClock(testScheduler))
 
         engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
         engine.reset()
@@ -289,12 +311,14 @@ class TransactionEngineTest {
                 HostRequest(
                     TransactionType.AUTHORIZATION,
                     stan = "000001",
+                    transmittedAt = VirtualClock.START,
                     pan = pan,
                     amount = 1_000,
                 ),
                 HostRequest(
                     TransactionType.FINANCIAL,
                     stan = "000002",
+                    transmittedAt = VirtualClock.START,
                     pan = pan,
                     amount = 6_000,
                 ),
@@ -352,7 +376,7 @@ class TransactionEngineTest {
         val cardReader =
             FakeCardReader().apply { onRead = { throw CardReadException("Tap too short") } }
         val hostClient = FakeHostClient()
-        val engine = TransactionEngine(cardReader, hostClient)
+        val engine = TransactionEngine(cardReader, hostClient, VirtualClock(testScheduler))
         engine.start(amount = 6_000, type = TransactionType.FINANCIAL)
         cardReader.onRead = { TEST_CARD }
 
@@ -364,6 +388,7 @@ class TransactionEngineTest {
             HostRequest(
                 TransactionType.FINANCIAL,
                 stan = "000001",
+                transmittedAt = VirtualClock.START,
                 pan = "4111111111111111",
                 amount = 6_000,
             ),
