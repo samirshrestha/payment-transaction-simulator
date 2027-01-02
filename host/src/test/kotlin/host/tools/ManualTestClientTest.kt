@@ -3,6 +3,7 @@ package host.tools
 import host.domain.DeclineReason
 import host.domain.TransactionResponse
 import host.domain.TransactionType
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -65,6 +66,34 @@ class ManualTestClientTest {
     @Test
     fun `rejects a duplicated flag`() {
         assertFailsWith<IllegalArgumentException> { parseCommand("FINANCIAL 4111111111111111 10000 1 ADVICE ADVICE") }
+    }
+
+    @Test
+    fun `parses an optional TIME, in any order with the flags`() {
+        val command = parseCommand("REVERSAL 4111111111111111 10000 1 TIME=0102153045 REPEAT")
+
+        val transaction = assertIs<Command.Transaction>(command)
+        assertEquals("0102153045", transaction.transmittedAt)
+        assertEquals(true, transaction.repeat)
+    }
+
+    @Test
+    fun `leaves the time out when TIME isn't given`() {
+        val command = parseCommand("FINANCIAL 4111111111111111 10000 1")
+
+        assertEquals(null, assertIs<Command.Transaction>(command).transmittedAt)
+    }
+
+    @Test
+    fun `rejects a second TIME`() {
+        assertFailsWith<IllegalArgumentException> {
+            parseCommand("FINANCIAL 4111111111111111 10000 1 TIME=0102153045 TIME=0102153046")
+        }
+    }
+
+    @Test
+    fun `writes a time as DE 7 in UTC on the 24-hour clock`() {
+        assertEquals("0102153045", transmissionTime(Instant.parse("2027-01-02T15:30:45Z")))
     }
 
     @Test
