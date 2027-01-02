@@ -33,6 +33,7 @@ class MainIntegrationTest {
                 TransactionRequest(
                     type = TransactionType.FINANCIAL,
                     stan = "000001",
+                    transmittedAt = "0102153045",
                     pan = "4111111111111111",
                     amount = 10_000L,
                 ),
@@ -53,6 +54,7 @@ class MainIntegrationTest {
                 TransactionRequest(
                     type = TransactionType.FINANCIAL,
                     stan = "000002",
+                    transmittedAt = "0102153045",
                     pan = "5500000000000004",
                     amount = 1_000L,
                 ),

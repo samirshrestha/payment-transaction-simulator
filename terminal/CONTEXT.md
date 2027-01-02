@@ -74,7 +74,9 @@ The *initial* transaction request (the one that can hit `ConnectionFailed`) is o
 
 The interval runs from the start of one attempt to the start of the next, and is also how long each attempt has to be acknowledged. An attempt that fails early waits out its interval, except the last. An unanswered Reversal therefore ends in `ReversalFailed` 15 seconds after `Reversing` begins.
 
-Retries reuse the **same STAN** as the original attempt (never generate a new one) and set ISO 8583's standard MTI repeat indicator (the origin digit — odd value = repeat) rather than inventing a custom retry field. Host uses STAN + repeat flag to recognize a retry of something it may have already processed and responds idempotently (re-acknowledges without re-applying the Account change). See [ADR-0004](../docs/adr/0004-floor-limit-offline-financial-advice.md).
+Retries reuse the **same STAN** and the **same send time** (DE 7) as the original attempt (never generate new ones) and set ISO 8583's standard MTI repeat indicator (the origin digit — odd value = repeat) rather than inventing a custom retry field. Host uses STAN + repeat flag to recognize a retry of something it may have already processed and responds idempotently (re-acknowledges without re-applying the Account change). See [ADR-0004](../docs/adr/0004-floor-limit-offline-financial-advice.md).
+
+The send time is taken just before a message first goes out, not when the transaction starts. A Reversal shares the STAN of the request it undoes but has its own send time.
 
 **Future idea (not v1 scope):** network fallback for the Terminal↔Host link — if WiFi is down, fall back to a SIM/cellular connection. Would build on the transport already being pluggable; not designed yet.
 

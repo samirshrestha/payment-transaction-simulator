@@ -1,5 +1,11 @@
 package terminal.domain
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Instant
+
 val TEST_CARD = CardData(
     listOf(
         Tlv(EmvTag.AID, "A0000000031010"),
@@ -37,5 +43,15 @@ class FakeHostClient : HostClient {
     override suspend fun sendReversal(request: ReversalRequest) {
         reversals += request
         acknowledge(request)
+    }
+}
+
+/** Follows a test's virtual time: [START], plus however long the test has waited so far. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class VirtualClock(private val scheduler: TestCoroutineScheduler) : Clock {
+    override fun now(): Instant = START + scheduler.currentTime.milliseconds
+
+    companion object {
+        val START = Instant.parse("2027-01-02T15:30:45Z")
     }
 }

@@ -8,6 +8,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -136,14 +137,22 @@ class TransactionEngineTest {
     @Test
     fun `an acknowledged Reversal ends in Reversed and carries the original STAN`() = runTest(timeout = 5.seconds) {
         val hostClient = FakeHostClient().apply { respond = { awaitCancellation() } }
-        val engine = TransactionEngine(FakeCardReader(), hostClient)
+        val engine = TransactionEngine(FakeCardReader(), hostClient, VirtualClock(testScheduler))
 
         val result = engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
 
         assertEquals(CommandResult.ACCEPTED, result)
         assertEquals(TerminalState.Reversed, engine.state.value)
         assertEquals(
-            listOf(ReversalRequest(stan = "000001", pan = "4111111111111111", amount = 1_000, repeat = false)),
+            listOf(
+                ReversalRequest(
+                    stan = "000001",
+                    transmittedAt = VirtualClock.START + 10.seconds,
+                    pan = "4111111111111111",
+                    amount = 1_000,
+                    repeat = false,
+                ),
+            ),
             hostClient.reversals,
         )
     }
@@ -158,15 +167,36 @@ class TransactionEngineTest {
                 awaitCancellation()
             }
         }
-        val engine = TransactionEngine(FakeCardReader(), hostClient)
+        val engine = TransactionEngine(FakeCardReader(), hostClient, VirtualClock(testScheduler))
 
         engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
 
-        val first = ReversalRequest(stan = "000001", pan = "4111111111111111", amount = 1_000, repeat = false)
+        val first = ReversalRequest(
+            stan = "000001",
+            transmittedAt = VirtualClock.START + 10.seconds,
+            pan = "4111111111111111",
+            amount = 1_000,
+            repeat = false,
+        )
         val retry = first.copy(repeat = true)
         assertEquals(listOf(10_000L to first, 15_000L to retry, 20_000L to retry), attempts)
         assertEquals(TerminalState.ReversalFailed, engine.state.value)
         assertEquals(25_000, currentTime)
+    }
+
+    @Test
+    fun `a Reversal carries its own time, and every retry repeats it`() = runTest(timeout = 5.seconds) {
+        val hostClient = FakeHostClient().apply {
+            respond = { awaitCancellation() }
+            acknowledge = { awaitCancellation() }
+        }
+        val engine = TransactionEngine(FakeCardReader(), hostClient, VirtualClock(testScheduler))
+
+        engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
+
+        assertEquals(VirtualClock.START, hostClient.requests.single().transmittedAt)
+        val reversalSentAt = VirtualClock.START + 10.seconds
+        assertEquals(List(3) { reversalSentAt }, hostClient.reversals.map { it.transmittedAt })
     }
 
     @Test
@@ -275,9 +305,30 @@ class TransactionEngineTest {
     }
 
     @Test
+    fun `each request carries the time it was sent, not the time the transaction started`() = runTest {
+        val cardReader = FakeCardReader().apply {
+            onRead = {
+                delay(2.seconds)
+                TEST_CARD
+            }
+        }
+        val hostClient = FakeHostClient()
+        val engine = TransactionEngine(cardReader, hostClient, VirtualClock(testScheduler))
+
+        engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
+        engine.reset()
+        engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
+
+        assertEquals(
+            listOf(VirtualClock.START + 2.seconds, VirtualClock.START + 4.seconds),
+            hostClient.requests.map { it.transmittedAt },
+        )
+    }
+
+    @Test
     fun `host receives each transaction with its own STAN`() = runTest {
         val hostClient = FakeHostClient()
-        val engine = TransactionEngine(FakeCardReader(), hostClient)
+        val engine = TransactionEngine(FakeCardReader(), hostClient, VirtualClock(testScheduler))
 
         engine.start(amount = 1_000, type = TransactionType.AUTHORIZATION)
         engine.reset()
@@ -289,12 +340,14 @@ class TransactionEngineTest {
                 HostRequest(
                     TransactionType.AUTHORIZATION,
                     stan = "000001",
+                    transmittedAt = VirtualClock.START,
                     pan = pan,
                     amount = 1_000,
                 ),
                 HostRequest(
                     TransactionType.FINANCIAL,
                     stan = "000002",
+                    transmittedAt = VirtualClock.START,
                     pan = pan,
                     amount = 6_000,
                 ),
@@ -352,7 +405,7 @@ class TransactionEngineTest {
         val cardReader =
             FakeCardReader().apply { onRead = { throw CardReadException("Tap too short") } }
         val hostClient = FakeHostClient()
-        val engine = TransactionEngine(cardReader, hostClient)
+        val engine = TransactionEngine(cardReader, hostClient, VirtualClock(testScheduler))
         engine.start(amount = 6_000, type = TransactionType.FINANCIAL)
         cardReader.onRead = { TEST_CARD }
 
@@ -364,6 +417,7 @@ class TransactionEngineTest {
             HostRequest(
                 TransactionType.FINANCIAL,
                 stan = "000001",
+                transmittedAt = VirtualClock.START,
                 pan = "4111111111111111",
                 amount = 6_000,
             ),

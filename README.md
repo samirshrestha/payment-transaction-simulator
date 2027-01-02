@@ -84,13 +84,15 @@ This opens a single TLS connection (same dev cert, held open for the whole sessi
 
 ```text
 > FINANCIAL 4111111111111111 10000 1
+Sending with TIME=0102153045
 APPROVED
 > FINANCIAL 5500000000000004 1000 2
+Sending with TIME=0102153112
 DECLINED (INSUFFICIENT_FUNDS)
 > quit
 ```
 
-Command shape: `TYPE PAN AMOUNT STAN [ADVICE] [REPEAT]` — `TYPE` is `AUTHORIZATION`, `FINANCIAL`, or `REVERSAL`; `AMOUNT` is in cents; the optional trailing flags send a Financial Advice and/or a repeated Reversal/Advice, in either order (see [`host/CONTEXT.md`](./host/CONTEXT.md) for what those mean). Type `quit` to exit. It calls `RequestCodec`/`ResponseCodec` directly, so it can't drift from the real wire format.
+Command shape: `TYPE PAN AMOUNT STAN [ADVICE] [REPEAT] [TIME=MMDDhhmmss]` — `TYPE` is `AUTHORIZATION`, `FINANCIAL`, or `REVERSAL`; `AMOUNT` is in cents; `ADVICE` and `REPEAT` send a Financial Advice and/or a repeated Reversal/Advice; `TIME` is when the message was first sent, in UTC, and defaults to now. To send a retry, copy the `TIME` printed for its first attempt. The options can go in any order; [`host/CONTEXT.md`](./host/CONTEXT.md) explains what they mean. Type `quit` to exit. It calls `RequestCodec`/`ResponseCodec` directly, so it can't drift from the real wire format.
 
 ### Building and testing the Terminal
 

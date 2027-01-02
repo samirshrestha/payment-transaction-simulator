@@ -13,10 +13,15 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 
 /** Drives one transaction at a time through its lifecycle. The only writer of [state]. */
-class TransactionEngine(private val cardReader: CardReader, private val hostClient: HostClient) {
+class TransactionEngine(
+    private val cardReader: CardReader,
+    private val hostClient: HostClient,
+    private val clock: Clock = Clock.System,
+) {
     private val _state = MutableStateFlow<TerminalState>(TerminalState.Idle)
     val state: StateFlow<TerminalState> = _state.asStateFlow()
     private var lastStan = 0
@@ -102,7 +107,15 @@ class TransactionEngine(private val cardReader: CardReader, private val hostClie
         }
         // Host may act on the request from here on, so a cancelled caller can't abandon it
         withContext(NonCancellable) {
-            authorize(HostRequest(type = type, stan = nextStan(), pan = pan, amount = amount))
+            authorize(
+                HostRequest(
+                    type = type,
+                    stan = nextStan(),
+                    transmittedAt = clock.now(),
+                    pan = pan,
+                    amount = amount,
+                ),
+            )
         }
         CommandResult.ACCEPTED
     }
@@ -129,11 +142,15 @@ class TransactionEngine(private val cardReader: CardReader, private val hostClie
     /** Undoes [request], which Host may or may not have acted on. */
     private suspend fun reverse(request: HostRequest) {
         _state.value = TerminalState.Reversing
-        val acknowledged = sendWithRetry { repeat ->
-            hostClient.sendReversal(
-                ReversalRequest(stan = request.stan, pan = request.pan, amount = request.amount, repeat = repeat),
-            )
-        }
+        // Built once, so that every retry carries the time of the first attempt
+        val reversal = ReversalRequest(
+            stan = request.stan,
+            transmittedAt = clock.now(),
+            pan = request.pan,
+            amount = request.amount,
+            repeat = false,
+        )
+        val acknowledged = sendWithRetry { repeat -> hostClient.sendReversal(reversal.copy(repeat = repeat)) }
         _state.value = if (acknowledged) TerminalState.Reversed else TerminalState.ReversalFailed
     }
 

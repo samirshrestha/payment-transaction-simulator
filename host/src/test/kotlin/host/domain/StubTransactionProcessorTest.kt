@@ -12,6 +12,7 @@ class StubTransactionProcessorTest {
         val request = TransactionRequest(
             type = TransactionType.AUTHORIZATION,
             stan = "000001",
+            transmittedAt = "0102153045",
             pan = "4111111111111111",
             amount = 12345L,
         )
@@ -29,6 +30,7 @@ class StubTransactionProcessorTest {
         val request = TransactionRequest(
             type = TransactionType.FINANCIAL,
             stan = "000002",
+            transmittedAt = "0102153045",
             pan = "4111111111111111",
             amount = 500L,
         )
@@ -46,6 +48,7 @@ class StubTransactionProcessorTest {
         val request = TransactionRequest(
             type = TransactionType.REVERSAL,
             stan = "000003",
+            transmittedAt = "0102153045",
             pan = "4111111111111111",
             amount = 500L,
         )

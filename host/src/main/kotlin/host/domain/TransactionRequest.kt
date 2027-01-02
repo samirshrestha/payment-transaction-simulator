@@ -3,6 +3,8 @@ package host.domain
 data class TransactionRequest(
     val type: TransactionType,
     val stan: String,
+    /** ISO 8583 DE 7: when Terminal first sent this message, as `MMDDhhmmss` in UTC. A retry keeps the same value. */
+    val transmittedAt: String,
     val pan: String,
     val amount: Long,
     /**

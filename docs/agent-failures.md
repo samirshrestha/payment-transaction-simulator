@@ -11,6 +11,24 @@ same problem.
 - **Guardrail added:**
 - **Did it work:**
 
+## 2027-01-03: presented a design choice as a rule of the standard
+
+- **What went wrong:** while pairing on [#56](https://github.com/samirshrestha/payment-transaction-simulator/issues/56),
+  the agent said a retry's transmission time (DE 7) must not change, as if ISO 8583 required it. One
+  published spec does; others define the field in a way that allows a new time per attempt.
+- **Who caught it:** the repository owner, by asking whether it was a standard.
+- **Guardrail added:** `host/CONTEXT.md` records it as this project's choice, with the reason.
+- **Did it work:** not yet tested.
+
+## 2027-01-03: a test value that didn't test the check it was for
+
+- **What went wrong:** for #56 the agent chose `0102243045` to show that hour 24 is refused. The date
+  parser refuses that value in any mode, so the test passed without the strict mode it was meant to guard.
+- **Who caught it:** the agent, running the parser in both modes before explaining the next step.
+- **Guardrail added:** the value is now `0102240000`, and both tests were seen to fail with strict mode
+  removed. The rule to do this is already in `CLAUDE.md`.
+- **Did it work:** yes, for this check.
+
 ## 2027-01-01: checked a step with only one test class
 
 - **What went wrong:** while pairing on [#14](https://github.com/samirshrestha/payment-transaction-simulator/issues/14),
